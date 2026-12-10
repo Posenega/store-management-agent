@@ -6,26 +6,65 @@ images, and only then is the product written to Odoo and published on the
 WooCommerce store.
 
 Stack: MongoDB, Express, React, Node (MERN), with TypeScript and Tailwind.
-The frontend is built first, on sample data. The backend comes in Phase 3.
+
+**What is real and what is not, today.** The web app and the server are real:
+accounts, stores, uploads, the job rules, the queue and the two confirmations
+all work. The **agents are simulated**: no file is read, no model or image
+tool is called, and nothing is written to Odoo or the website. That is
+Phase 4. The app says "simulated" wherever this shows.
 
 ## Run it
 
-You need Node 20 or newer.
+You need Node 22 or newer.
 
 ```bash
-npm run setup   # installs the client's packages (first time only)
-npm run dev     # starts the app, then open the address it prints
+npm run setup      # installs the client's and the server's packages (first time, and after pulling)
 ```
 
-Other commands:
+Then one of three ways:
+
+| Command | What runs | Needs |
+|---|---|---|
+| `npm run dev` | The web app alone, on invented data in the browser. A reload resets it. | Nothing |
+| `npm run dev:full` | The web app and the server. The server keeps everything in memory and forgets it when stopped. Sample accounts are offered on the sign-in page, and connecting a store is simulated. | Nothing |
+| `npm run dev:mongo` | The web app and the server, with MongoDB. Data stays. | MongoDB running, and `server/.env` (below) |
+
+Open the address the web app prints (http://localhost:5173).
+
+### With MongoDB
 
 ```bash
-npm run typecheck   # checks the TypeScript types
-npm test            # runs the tests
-npm run build       # builds the production bundle into client/dist
+cp server/.env.example server/.env    # then fill in JWT_SECRET and CREDENTIALS_KEY as the file explains
+npm --prefix server run seed -- you@example.com                        # creates your operator account, prints its password once
+npm --prefix server run invite -- client@example.com "Their Store" 30  # adds a client, prints their invitation link
+npm run dev:mongo
 ```
+
+There is no screen yet for adding a client: `invite` is the way. The last
+number is the plan's cap in products per month.
+
+Connecting Odoo or WooCommerce on this path makes a real, read-only test call
+to the address the client types.
+
+### Checks
+
+```bash
+npm run typecheck    # TypeScript, client and server
+npm test             # all tests, client and server
+npm run build        # builds the web app into client/dist
+MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:mongo
+```
+
+The last line runs the data-store tests against a real MongoDB. It only ever
+uses a database of its own, `store_agent_contract_test`, which it empties
+first; it does not touch any other database. **Run it once on a machine with
+MongoDB:** the MongoDB half of the server was written without one to test on.
 
 ## Try the flow
+
+These are the sample accounts of `npm run dev`, the web app on its own.
+(`npm run dev:full` offers two: a store that is set up, and the operator. Its
+store starts empty, so upload a product to see the flow.)
 
 The app opens on a sign-in page. While it runs on sample data, that page offers
 four sample accounts and a sample invitation:
@@ -75,66 +114,122 @@ derived state (`client/src/lib/live.ts`), so they cannot disagree.
 ## What is here
 
 ```
-client/                 React app (Vite, TypeScript, Tailwind)
+shared/                 Used by both sides: one copy
+  product-schema.ts     The product, the job and its allowed moves
+  domain.ts             Accounts, stores, plans, runs, usage events
+  limits.ts             What may be uploaded
+  sample-content.ts     The stand-in page and pictures the simulated agents produce
+client/                 The web app (React, Vite, TypeScript, Tailwind)
   src/
     api/
       types.ts          The contract between screens and data (StoreAgentApi)
-      index.ts          Chooses the implementation. Today: the mock
-      mock/             In-memory sample data that follows the job rules
+      index.ts          Chooses the implementation: the server, or the mock
+      http/             Calls the server
+      mock/             Invented data in the browser, following the same rules
     auth/               Who is signed in, and guards by sign-in and by role
-    components/
-      form/             Text fields, select, file drop area
-      layout/           The shared frame, the client's shell, the operator's shell
-      agents/           The agent graph for one product
-      live/             The Live screen: simple flow, advanced graph, drawer, numbers, queue, feed
-      product/          Steps, page preview, the two confirmations, card and row
-      setup/            Connection form, store profile, "set it up for me"
-      ui/               Button, Badge, Card, Modal, Alert, empty/loading/error states
+    components/         form, layout, agents, live, product, setup, ui
     hooks/              Loading helpers, live refresh, page titles
-    lib/                Status wording, client steps, agent roster, the Live screen's state, formatting, safe page text
-    pages/              One file per client screen
-      operator/         Stores, live, agents, runs, run detail, costs
-    types/              Product schema, job states, store and usage types
-    config.ts           App name, upload limits, redo limit
+    lib/                Status wording, client steps, agent roster, the Live screen's state
+    pages/              One file per screen; operator/ for the operator's
+    types/              Re-exports of /shared
+    config.ts           App name, redo limit
     index.css           Design tokens (colours, font, radii)
-server/                 Empty until Phase 3
+server/                 The API and the workers (Express, TypeScript)
+  src/
+    index.ts            Starts the HTTP API and the workers
+    config.ts           Every setting, checked at start
+    http/app.ts         The routes: who is asking, which service, what goes back
+    accounts/           Sign-in and invitations
+    auth/               Password hashing, the session cookie
+    stores/             Store profile, connections, plan usage
+    jobs/               What a client can do with a product, and the rules
+    pipeline/
+      orchestrator.ts   The fixed state machine and the queue worker
+      agents.ts         What the orchestrator asks of each agent
+      simulatedAgents.ts  The stand-ins used until Phase 4
+    connections/        Odoo and WooCommerce tests, and the guard on outside calls
+    crypto/             Encryption of the clients' keys
+    storage/            Where files are kept, and the checks on uploads
+    data/
+      types.ts          The records, and the one interface for reading and writing them
+      mongo/            MongoDB, through Mongoose
+      memory.ts         The same interface in memory, for tests and for dev:full
+    scripts/            seed (operator account), invite (add a client)
+  test/                 Run with npm test
+scripts/dev.mjs         Starts server and web app together
 ```
 
-## Sample data, and how to replace it
+## The web app and its data
 
-Every screen gets its data from `api` in `client/src/api/index.ts`. Right now
-that is `createMockApi()`: invented products held in memory, with a short
-artificial delay. Nothing reaches a real store, and a page reload resets it.
-The app shows a "Sample data" note while this is on (`USING_MOCK_API` in
-`client/src/config.ts`).
+Every screen gets its data from `api` in `client/src/api/index.ts`, and none
+of them knows where it comes from. With `VITE_API_URL` set (the `dev:full` and
+`dev:mongo` commands set it to `/api`), `api` calls the server. Without it,
+`api` is the mock: invented products held in the browser.
 
-To connect a real backend:
+The app asks the API what it is talking to (`getInfo`) and labels the result:
+"Sample data" on the mock, "The agents are simulated" on the server until the
+real agents exist.
 
-1. Write a new implementation of `StoreAgentApi` that calls the server.
-2. Export it as `api` in `client/src/api/index.ts` in place of the mock.
-3. Set `USING_MOCK_API` to `false`, and remove the sample accounts box from
-   `client/src/pages/SignInPage.tsx`.
+## The server
 
-No other screen needs to change.
+- **One store's data stays in that store.** Every read and write of a
+  product, run or file takes the store's id. A product in another store is
+  reported exactly like one that does not exist.
+- **Sign-in.** Passwords are hashed (scrypt) and never stored. The session is
+  a signed cookie the page's scripts cannot read, sent only to this site.
+  Requests that change something are refused unless they come from the web
+  app's own address. Ten wrong passwords for one email means a wait.
+- **Clients' keys.** Odoo and WooCommerce keys are saved only after a test
+  passes, encrypted (AES-256-GCM) with `CREDENTIALS_KEY`, tied to their store,
+  and never sent back to the browser or written to the log. If that key is
+  lost, clients have to connect again.
+- **Connection tests only read.** WooCommerce is asked for one product and the
+  category list; Odoo (JSON-2 API, Odoo 19 or later) is asked how many
+  products it has. The address a client types must be a public https address:
+  the server refuses to call its own network.
+- **Files.** Uploads are checked on the server (type, size, count; photos by
+  their content, not their name), written once, and never changed. They are
+  on disk under `STORAGE_DIR` today, behind an interface an object store can
+  replace. A file is served only to its own store, and only while signed in.
+- **The queue.** A job that needs the agents gets a task in the database. A
+  worker takes it, and no two workers get the same one. Each step saves its
+  result together with the move to the next state, so a step can be run
+  again safely. A failing step is retried after a wait, three times, then the
+  job is marked failed with a plain reason and can be retried by the client.
+  An agent that never answers is stopped after ten minutes. If a worker dies,
+  another takes the job over from where it was last saved.
+- **Usage and the cap.** Every paid call is a usage event; every cost shown is
+  a sum of those. The cap counts products started this calendar month (UTC).
+  At the cap a new product is refused; one under way is never cut.
+- **Two data stores, one set of rules.** `server/test/data.contract.test.ts`
+  runs the same tests against the in-memory store and, when `MONGODB_URI` is
+  set, against MongoDB.
+
+Not done yet, on purpose: the real agents (Phase 4), a screen for the operator
+to add clients or change a plan, password reset, and deployment (HTTPS, an
+object store for files, backups).
 
 ## Rules the code follows
 
 - **Two confirmations before anything is published.** The client confirms the
   product page, then the images. Only then is the product written to Odoo and
   published. The allowed moves between statuses are in
-  `client/src/types/product-schema.ts` (`JOB_TRANSITIONS`).
+  `shared/product-schema.ts` (`JOB_TRANSITIONS`). The server refuses any other
+  move.
 - **Facts are never guessed.** If the client's file does not state something,
   the field stays empty and a question is raised. Only a missing product name
   stops a product.
 - **The client chooses how images are made.** "Create images for me", or "Use
   my photos as they are". Own photos still get a short confirmation: main
   image and order.
-- **Redos are unlimited for now.** `REDO_LIMIT` in `client/src/config.ts` is
-  the one setting to change when a limit is decided.
+- **Redos are unlimited for now.** `REDO_LIMIT` (in `server/src/jobs/service.ts`
+  for the server, `client/src/config.ts` for the mock) is the setting to
+  change when a limit is decided.
 - **Accounts are by invitation.** There is a sign-in page and no public
   sign-up. A new client sets a password from a one-time link.
 - **Clients and the operator see different things.** Costs, and the
-  technical side of each agent, are for the operator only.
+  technical side of each agent, are for the operator only. The server does
+  not send a product's cost to a client's browser at all.
 - **Costs are never stored twice.** A product's cost, and every total, is the
   sum of its usage events.
 - **Plain words for clients.** Status labels and hints live in
@@ -155,9 +250,20 @@ No other screen needs to change.
 
 ## Status
 
-Phase 1 (frontend foundation) and Phase 2 (MVP screens on sample data) are
-done. Every screen runs on the mock API; nothing is connected to a real
-backend, model, Odoo or WooCommerce yet. That starts in Phase 3.
+Phases 1 and 2 (the web app on sample data) are done. Phase 3 (the server) is
+built: sign-in, stores, uploads, the job API, the queue and orchestrator, the
+usage cap, connection tests, and the web app wired to it. The agents are
+simulated until Phase 4, so nothing reaches a model, Odoo or WooCommerce.
+
+Not yet verified, and worth knowing:
+
+- **MongoDB.** The MongoDB store has not been run against a MongoDB server.
+  Its schemas are checked offline against every record a real flow produces,
+  and the in-memory store passes the contract tests. Run `npm run test:mongo`
+  (see Checks) to close this.
+- **Real Odoo and WooCommerce.** The connection tests pass against stand-in
+  servers that answer the way the real ones are documented to. They have not
+  been pointed at a real store.
 
 Client screens: sign-in, invitation, first-run setup, products (grid, list,
 search), live, upload, the product screen with its agent graph and both

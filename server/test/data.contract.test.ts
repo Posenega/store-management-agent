@@ -1,9 +1,11 @@
 // The rules every data store must keep. They run against the in-memory store
 // always, and against MongoDB too when MONGODB_URI is set:
 //
-//   MONGODB_URI=mongodb://127.0.0.1:27017/store-agent-test npm run test:mongo
+//   MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:mongo
 //
-// The MongoDB run uses a database of its own and empties it first.
+// The MongoDB run always uses its own database, named store_agent_contract_test,
+// whatever database the address names, and empties that one first. It never
+// touches any other database.
 
 import mongoose from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,17 +16,22 @@ import { DuplicateError, emptyConnection, type DataStore, type JobRecord, type T
 import type { AgentRun, UsageEvent } from "../../shared/domain";
 
 const MONGO = process.env.MONGODB_URI;
+const TEST_DATABASE = "store_agent_contract_test";
+
+// Asked for by name, the MongoDB run must not quietly turn into a memory-only run.
+if (process.env.npm_lifecycle_event === "test:mongo" && !MONGO) {
+  throw new Error("Set MONGODB_URI to run the tests against MongoDB, for example: MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:mongo");
+}
 
 const stores: { name: string; open: () => Promise<DataStore> }[] = [{ name: "memory", open: async () => createMemoryStore() }];
 if (MONGO) {
   stores.push({
     name: "mongodb",
     open: async () => {
-      const uri = MONGO.replace(/\/([^/?]+)(\?|$)/, "/$1-contract$2");
-      const wipe = await mongoose.createConnection(uri).asPromise();
+      const wipe = await mongoose.createConnection(MONGO, { dbName: TEST_DATABASE, serverSelectionTimeoutMS: 8000 }).asPromise();
       await wipe.dropDatabase();
       await wipe.close();
-      return connectMongoStore(uri);
+      return connectMongoStore(MONGO, { dbName: TEST_DATABASE });
     },
   });
 }

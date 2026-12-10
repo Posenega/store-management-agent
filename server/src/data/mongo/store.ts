@@ -198,8 +198,9 @@ function toDoc<T extends object, K extends keyof T & string>(record: T, key: K):
 }
 
 /** Connects to MongoDB, makes sure the indexes exist, and returns the store. */
-export async function connectMongoStore(uri: string): Promise<DataStore> {
-  const connection: Connection = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 8000 }).asPromise();
+export async function connectMongoStore(uri: string, options: { dbName?: string } = {}): Promise<DataStore> {
+  // `dbName`, when given, replaces whatever database the address names. The tests use it to stay out of real data.
+  const connection: Connection = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 8000, ...(options.dbName ? { dbName: options.dbName } : {}) }).asPromise();
 
   const Tenant = connection.model("Tenant", tenantSchema);
   const User = connection.model("User", userSchema);
