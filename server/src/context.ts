@@ -1,3 +1,4 @@
+import type { SampleAccount } from "../../shared/domain";
 import type { Config } from "./config";
 import type { ConnectionTester } from "./connections/tester";
 import type { DataStore } from "./data/types";
@@ -14,6 +15,8 @@ export interface Context {
   /** Asks for a job to be moved forward by the agents. */
   queue: { enqueue(job: { jobId: string; tenantId: string }): Promise<void> };
   now: () => Date;
+  /** Sample accounts to offer on the sign-in screen. Only ever set on a developer's own machine. */
+  demo?: { accounts: SampleAccount[]; inviteToken: string | null };
 }
 
 /** Who is making a request, once signed in. */

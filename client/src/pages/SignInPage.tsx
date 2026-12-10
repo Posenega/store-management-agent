@@ -1,22 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router";
-// The sample accounts are only shown while the app runs on the mock API.
-// Remove this import, and the box that uses it, when the real backend is connected.
-import { SAMPLE_ACCOUNTS, SAMPLE_INVITE } from "../api/mock/fixtures";
 import { HOME, useAuth } from "../auth/AuthContext";
 import { TextField } from "../components/form/Field";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
-import { APP_NAME, USING_MOCK_API } from "../config";
+import { APP_NAME } from "../config";
+import { useApiInfo } from "../hooks/useApiInfo";
 import { usePageTitle } from "../hooks/usePageTitle";
-
-const SAMPLE_PASSWORD = "sample-password";
 
 export function SignInPage() {
   usePageTitle("Sign in");
   const { session, ready, signIn } = useAuth();
   const location = useLocation();
+  // Sample accounts exist only on sample data, or on a server started for trying things out.
+  const info = useApiInfo();
   const from = (location.state as { from?: string } | null)?.from;
 
   const [email, setEmail] = useState("");
@@ -67,19 +65,19 @@ export function SignInPage() {
 
       <p className="text-sm text-muted">Accounts are created by invitation. If you do not have one yet, ask us and we will send you a link.</p>
 
-      {USING_MOCK_API && (
+      {info && info.sampleAccounts.length > 0 && (
         <Card className="flex flex-col gap-3 border-dashed p-4">
           <h2 className="text-sm font-medium">Sample accounts</h2>
-          <p className="text-sm text-muted">This is sample data, so pick an account to fill in the form.</p>
+          <p className="text-sm text-muted">{info.data === "mock" ? "This is sample data, so pick an account to fill in the form." : "This server was started with sample accounts. Pick one to fill in the form."}</p>
           <div className="flex flex-wrap gap-2">
-            {SAMPLE_ACCOUNTS.map((account) => (
+            {info.sampleAccounts.map((account) => (
               <Button
                 key={account.email}
                 size="sm"
                 variant="secondary"
                 onClick={() => {
                   setEmail(account.email);
-                  setPassword(SAMPLE_PASSWORD);
+                  setPassword(account.password);
                   setError(null);
                 }}
               >
@@ -87,13 +85,15 @@ export function SignInPage() {
               </Button>
             ))}
           </div>
-          <p className="text-sm text-muted">
-            Or{" "}
-            <Link to={`/invite/${SAMPLE_INVITE.token}`} className="font-medium text-brand-700 underline">
-              open a sample invitation
-            </Link>{" "}
-            to see how a new client sets their password.
-          </p>
+          {info.sampleInviteToken && (
+            <p className="text-sm text-muted">
+              Or{" "}
+              <Link to={`/invite/${info.sampleInviteToken}`} className="font-medium text-brand-700 underline">
+                open a sample invitation
+              </Link>{" "}
+              to see how a new client sets their password.
+            </p>
+          )}
         </Card>
       )}
     </main>

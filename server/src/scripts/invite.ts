@@ -5,6 +5,7 @@
 // The last number is the plan's cap in products per month (30 if left out).
 // The link is shown once. It works once and expires after 14 days.
 
+import "../env";
 import { createStoreWithInvite } from "../accounts/service";
 import { loadConfig } from "../config";
 import { createRuntime } from "../runtime";

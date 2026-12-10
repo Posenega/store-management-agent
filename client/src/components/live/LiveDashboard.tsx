@@ -1,7 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { USING_MOCK_API } from "../../config";
 import { useLive, useLiveView, useMediaQuery, usePrefersReducedMotion, type LiveSnapshot, type LiveView } from "../../hooks/useLive";
+import { simulationNote, useApiInfo } from "../../hooks/useApiInfo";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { cx } from "../../lib/format";
 import { buildGraph, deriveLive, type GraphNodeId } from "../../lib/live";
@@ -38,6 +38,7 @@ const VIEWS: { id: LiveView; label: string; tip: string }[] = [
  */
 export function LiveDashboard({ load, pollMs, audience, userKey, emptyAction }: LiveDashboardProps) {
   usePageTitle("Live");
+  const simulated = simulationNote(useApiInfo());
   const live = useLive(load, pollMs);
   const [view, setView] = useLiveView(userKey);
   const [paused, setPaused] = useState(false);
@@ -84,7 +85,7 @@ export function LiveDashboard({ load, pollMs, audience, userKey, emptyAction }: 
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
           <LiveDot />
-          {USING_MOCK_API && <SampleChip />}
+          {simulated && <SampleChip label={simulated.label} detail={simulated.detail} />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {snapshot?.stores && (

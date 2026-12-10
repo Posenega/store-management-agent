@@ -3,7 +3,7 @@ import { Alert } from "../../components/ui/Alert";
 import { Card } from "../../components/ui/Card";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/States";
-import { USING_MOCK_API } from "../../config";
+import { useApiInfo } from "../../hooks/useApiInfo";
 import { sumUsd, useOperatorData } from "../../hooks/useOperatorData";
 import { AGENTS } from "../../lib/agents";
 import { formatUsd } from "../../lib/format";
@@ -31,6 +31,7 @@ function breakdown(events: UsageEvent[], keyOf: (event: UsageEvent) => string, l
 /** What the AI calls have cost, cut four ways. Every figure is a sum of the same usage events. */
 export function CostsPage() {
   const data = useOperatorData();
+  const info = useApiInfo();
 
   return (
     <>
@@ -48,7 +49,11 @@ export function CostsPage() {
 
           return (
             <>
-              {USING_MOCK_API && <Alert tone="info">These are invented prices on sample data. Real prices come from your providers once the agents are built.</Alert>}
+              {info?.agents === "simulated" && (
+                <Alert tone="info">
+                  {info.data === "mock" ? "These are invented prices on sample data." : "These are invented prices: the agents are simulated and nothing was paid."} Real prices come from your providers once the agents are built.
+                </Alert>
+              )}
 
               <Card className="flex flex-wrap items-end gap-x-10 gap-y-4 p-5 sm:p-6">
                 <div>

@@ -7,6 +7,8 @@ import pino from "pino";
 export function createLogger(env: "development" | "test" | "production") {
   return pino({
     level: env === "test" ? "silent" : "info",
+    // One readable line per event on a developer's machine; JSON for whatever collects logs in production.
+    ...(env === "development" ? { transport: { target: "pino-pretty", options: { colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname" } } } : {}),
     redact: {
       paths: [
         "req.headers.cookie",

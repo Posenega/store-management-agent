@@ -170,6 +170,19 @@ const taskSchema = new Schema(
 );
 taskSchema.index({ status: 1, runAfter: 1 });
 
+/** The schema for each kind of record, with the name of the record field that becomes _id. Exported so they can be checked without a database. */
+export const SCHEMAS = {
+  Tenant: { schema: tenantSchema, key: "id" },
+  User: { schema: userSchema, key: "id" },
+  Invite: { schema: inviteSchema, key: "id" },
+  Job: { schema: jobSchema, key: "jobId" },
+  Asset: { schema: assetSchema, key: "id" },
+  AgentRun: { schema: runSchema, key: "runId" },
+  UsageEvent: { schema: eventSchema, key: "eventId" },
+  Approval: { schema: approvalSchema, key: "id" },
+  Task: { schema: taskSchema, key: "id" },
+} as const;
+
 const isDuplicate = (error: unknown) => typeof error === "object" && error !== null && (error as { code?: number }).code === 11000;
 
 /** Turns a stored document back into a record: _id becomes the record's own identifier. */

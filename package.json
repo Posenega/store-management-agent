@@ -4,10 +4,13 @@
   "version": "0.1.0",
   "description": "Clients upload a product file and photos; agents take it through Odoo, the WooCommerce product page and images.",
   "scripts": {
-    "setup": "npm --prefix client install",
+    "setup": "npm --prefix client install && npm --prefix server install",
     "dev": "npm --prefix client run dev",
+    "dev:full": "node scripts/dev.mjs memory",
+    "dev:mongo": "node scripts/dev.mjs mongo",
     "build": "npm --prefix client run build",
-    "typecheck": "npm --prefix client run typecheck",
-    "test": "npm --prefix client run test"
+    "typecheck": "npm --prefix client run typecheck && npm --prefix server run typecheck",
+    "test": "npm --prefix client run test && npm --prefix server run test",
+    "test:mongo": "npm --prefix server run test:mongo"
   }
 }

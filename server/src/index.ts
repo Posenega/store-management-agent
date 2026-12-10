@@ -1,20 +1,24 @@
 // Starts the server: the HTTP API, and the workers that move jobs forward.
 
+import "./env";
 import { loadConfig } from "./config";
 import { DEMO_CLIENT, DEMO_OPERATOR, DEMO_PASSWORD, seedDemo } from "./demo";
 import { createApp } from "./http/app";
 import { createRuntime } from "./runtime";
 
 const config = loadConfig();
-const { ctx, orchestrator } = await createRuntime(config);
+const { ctx, orchestrator } = await createRuntime(config).catch((error: unknown) => {
+  console.error(`The server could not start: ${error instanceof Error ? error.message : String(error)}`);
+  if (config.dataStore === "mongo") console.error(`It was trying to reach MongoDB at ${config.mongoUri.replace(/\/\/[^@/]*@/, "//")}. Check that MongoDB is running, or start without a database with "npm run dev:full".`);
+  process.exit(1);
+});
 for (const warning of config.warnings) ctx.logger.warn(warning);
 if (config.dataStore === "memory") ctx.logger.warn("DATA_STORE is memory. Everything is forgotten when the server stops.");
 ctx.logger.info("The agents are simulated. No model, image tool, Odoo or website is contacted by a job.");
 
 if (config.demoAccounts) {
-  const invite = await seedDemo(ctx);
-  ctx.logger.info(`Sample accounts (password "${DEMO_PASSWORD}"): ${DEMO_CLIENT} is a client, ${DEMO_OPERATOR} is the operator.`);
-  if (invite) ctx.logger.info(`A sample invitation for a new client: ${invite}`);
+  await seedDemo(ctx);
+  ctx.logger.info(`Sample accounts (password "${DEMO_PASSWORD}"): ${DEMO_CLIENT} is a client, ${DEMO_OPERATOR} is the operator. The sign-in screen offers them.`);
 }
 
 const server = createApp(ctx).listen(config.port, () => {

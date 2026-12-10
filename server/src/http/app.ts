@@ -11,7 +11,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pinoHttp } from "pino-http";
-import type { JobSummary } from "../../../shared/domain";
+import type { ApiInfo, JobSummary } from "../../../shared/domain";
 import { UPLOAD_LIMITS } from "../../../shared/limits";
 import { acceptInvite, createStoreWithInvite, getInvite, signIn, toSession } from "../accounts/service";
 import { issueSession, readSession, SESSION_COOKIE, SESSION_DAYS } from "../auth/sessions";
@@ -120,6 +120,12 @@ export function createApp(ctx: Context): express.Express {
 
   const api = express.Router();
 
+  // What this server is, so the web app can say plainly what is simulated. Needs no sign-in.
+  api.get("/info", (_req, res) => {
+    const info: ApiInfo = { data: "server", agents: "simulated", sampleAccounts: ctx.demo?.accounts ?? [], sampleInviteToken: ctx.demo?.inviteToken ?? null };
+    res.json(info);
+  });
+
   // ----- Account -----
 
   api.get("/session", (req, res) => {
@@ -137,6 +143,8 @@ export function createApp(ctx: Context): express.Express {
       res.json(toSession(user));
     } catch (error) {
       failures.set(key, [...recentFailures(key), ctx.now().getTime()]);
+      // Forget entries that are too old to count, so the list cannot grow without end.
+      if (failures.size > 5000) for (const stale of failures.keys()) if (recentFailures(stale).length === 0) failures.delete(stale);
       throw error;
     }
   });
@@ -310,10 +318,17 @@ export function createApp(ctx: Context): express.Express {
     const asset = await ctx.store.assets.get(req.params.assetId);
     if (!asset || (req.actor.role !== "operator" && asset.tenantId !== req.actor.tenantId)) throw notFound("This file could not be found.");
     const picture = asset.contentType.startsWith("image/");
+    // The browser may keep a copy, but must ask each time whether it may still show it.
+    // So a file stops being shown as soon as the person signs out, yet is not sent twice.
+    const etag = `"${asset.sha256}"`;
+    res.set({ ETag: etag, "Cache-Control": "private, no-cache" });
+    if (req.get("if-none-match") === etag) {
+      res.status(304).end();
+      return;
+    }
     res.set({
       "Content-Type": asset.contentType,
       "Content-Length": String(asset.size),
-      "Cache-Control": "private, max-age=3600",
       // Shown as a picture or downloaded, never run: a file is data, whatever is inside it.
       "Content-Disposition": `${picture ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(asset.filename)}`,
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",

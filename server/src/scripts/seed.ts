@@ -5,6 +5,7 @@
 // The password is read from OPERATOR_PASSWORD if it is set. Otherwise one is
 // generated and printed once: it is not stored anywhere readable.
 
+import "../env";
 import { randomBytes } from "node:crypto";
 import { createOperator } from "../accounts/service";
 import { loadConfig } from "../config";

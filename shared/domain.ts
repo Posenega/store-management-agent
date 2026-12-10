@@ -123,3 +123,22 @@ export interface StoreSummary {
   connections: Record<ConnectedSystem, ConnectionState>;
   plan: PlanUsage;
 }
+
+/** A sample account offered on the sign-in screen, while the app runs on sample data. */
+export interface SampleAccount {
+  email: string;
+  password: string;
+  label: string;
+}
+
+/** What the app is talking to, so it can say plainly when what it shows is simulated. */
+export interface ApiInfo {
+  /** "mock": everything is invented in the browser. "server": a real server keeps the data. */
+  data: "mock" | "server";
+  /** "simulated": the agents' work is stand-in text and pictures. "live": real agents. */
+  agents: "simulated" | "live";
+  /** Present only on sample data or on a developer's own machine. Empty otherwise. */
+  sampleAccounts: SampleAccount[];
+  /** A sample invitation to open, when there is one. */
+  sampleInviteToken: string | null;
+}

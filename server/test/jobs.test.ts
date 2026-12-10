@@ -57,6 +57,10 @@ describe("a new product", () => {
     const photo = await browser.get(job.sourcePhotos[0].url!).expect(200);
     expect(photo.headers["content-type"]).toBe("image/jpeg");
     expect(Buffer.compare(photo.body, JPEG)).toBe(0);
+    // The browser must ask before reusing its copy: it gets "unchanged" while signed in, and a refusal once signed out.
+    expect(photo.headers["cache-control"]).toBe("private, no-cache");
+    await browser.get(job.sourcePhotos[0].url!).set("If-None-Match", photo.headers.etag).expect(304);
+    await server.visitor().get(job.sourcePhotos[0].url!).set("If-None-Match", photo.headers.etag).expect(401);
     const picture = await browser.get(job.images[0].url!).buffer(true).parse((res, done) => {
       const chunks: Buffer[] = [];
       res.on("data", (chunk: Buffer) => chunks.push(chunk));

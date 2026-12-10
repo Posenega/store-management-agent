@@ -5,7 +5,7 @@ import { TextField } from "../form/Field";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 
-const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 /** The store's name and logo. Used in first-run setup and in Settings. */
 export function StoreProfileForm({ store, submitLabel, onSaved }: { store: Store; submitLabel: string; onSaved: (store: Store) => void }) {
@@ -52,7 +52,7 @@ export function StoreProfileForm({ store, submitLabel, onSaved }: { store: Store
               if (file && !LOGO_TYPES.includes(file.type)) {
                 event.target.value = "";
                 setLogo(null);
-                return setError("Use a PNG, JPG, WebP or SVG file for the logo.");
+                return setError("Use a PNG, JPG or WebP file for the logo.");
               }
               setLogo(file);
               setError(null);
