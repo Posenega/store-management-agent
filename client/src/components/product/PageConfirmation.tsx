@@ -70,11 +70,8 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
 
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-      <Card className="order-2 p-5 sm:p-7 lg:order-1">
-        <PagePreview page={page} name={name || "Unnamed product"} />
-      </Card>
-
-      <div className="order-1 flex flex-col gap-4 lg:sticky lg:top-6 lg:order-2">
+      {/* First in the page, so reading order matches what a phone shows. On a wide screen it sits on the right. */}
+      <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:order-2">
         <Card className="p-5">
           <form className="flex flex-col gap-4" onSubmit={saveDetails} noValidate>
             <div>
@@ -146,6 +143,10 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
           </p>
         </Card>
       </div>
+
+      <Card className="p-5 sm:p-7 lg:order-1">
+        <PagePreview page={page} name={name || "Unnamed product"} />
+      </Card>
 
       <ChangeRequestModal
         open={asking}

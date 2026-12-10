@@ -6,7 +6,7 @@ import { StatusBadge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 
 /** The picture that stands for a product: its main image, or failing that the client's first photo. */
-const thumbnailOf = (job: Job): string | undefined =>
+export const thumbnailOf = (job: Job): string | undefined =>
   [...job.images].sort((a, b) => a.position - b.position)[0]?.url ?? job.sourcePhotos[0]?.url;
 
 /** A product in the grid. The whole card opens the product. */

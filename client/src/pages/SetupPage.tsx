@@ -12,6 +12,7 @@ import { Card } from "../components/ui/Card";
 import { ErrorState, LoadingState } from "../components/ui/States";
 import { APP_NAME } from "../config";
 import { useAsync } from "../hooks/useAsync";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { cx } from "../lib/format";
 import type { Store } from "../types/domain";
 
@@ -19,6 +20,7 @@ const STEPS = ["Your store", "Connect Odoo", "Connect WooCommerce"] as const;
 
 /** First-run setup: name the store, then connect the two systems or ask us to. */
 export function SetupPage() {
+  usePageTitle("Set up your store");
   const { signOut } = useAuth();
   const navigate = useNavigate();
   const loaded = useAsync(useCallback(() => api.getStore(), []));

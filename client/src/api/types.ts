@@ -5,7 +5,7 @@
 // and no screen has to change.
 
 import type { ImageMode, Job } from "../types/product-schema";
-import type { ConnectionInput, ConnectionResult, PlanUsage, Session, Store } from "../types/domain";
+import type { AgentRun, ConnectionInput, ConnectionResult, Invite, JobSummary, PlanUsage, Session, Store, UsageEvent } from "../types/domain";
 
 export interface NewJobInput {
   productFile: File;
@@ -25,11 +25,30 @@ export interface KeyFields {
 /** What the client can ask to be redone at a confirmation step. */
 export type ChangeTarget = "page" | "images";
 
+/**
+ * What the operator sees: activity and spend across every store.
+ * Screens add these up themselves, so every total comes from the same records.
+ */
+export interface OperatorApi {
+  listJobs(): Promise<JobSummary[]>;
+  /** Every piece of work an agent did, newest first. */
+  listRuns(): Promise<AgentRun[]>;
+  /** Every billable call. Costs are only ever the sum of these. */
+  listUsageEvents(): Promise<UsageEvent[]>;
+}
+
 export interface StoreAgentApi {
   // ----- Account -----
   getSession(): Promise<Session | null>;
   signIn(email: string, password: string): Promise<Session>;
   signOut(): Promise<void>;
+  /** Looks up an invitation link. Fails if it is unknown or already used. */
+  getInvite(token: string): Promise<Invite>;
+  /** Sets the new client's password and signs them in. */
+  acceptInvite(token: string, password: string): Promise<Session>;
+
+  // ----- Operator only -----
+  operator: OperatorApi;
 
   // ----- Store and setup -----
   getStore(): Promise<Store>;

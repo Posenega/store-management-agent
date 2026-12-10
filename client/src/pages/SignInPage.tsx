@@ -1,29 +1,31 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 // The sample accounts are only shown while the app runs on the mock API.
 // Remove this import, and the box that uses it, when the real backend is connected.
-import { SAMPLE_ACCOUNTS } from "../api/mock/fixtures";
-import { useAuth } from "../auth/AuthContext";
+import { SAMPLE_ACCOUNTS, SAMPLE_INVITE } from "../api/mock/fixtures";
+import { HOME, useAuth } from "../auth/AuthContext";
 import { TextField } from "../components/form/Field";
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { APP_NAME, USING_MOCK_API } from "../config";
+import { usePageTitle } from "../hooks/usePageTitle";
 
 const SAMPLE_PASSWORD = "sample-password";
 
 export function SignInPage() {
+  usePageTitle("Sign in");
   const { session, ready, signIn } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? "/";
+  const from = (location.state as { from?: string } | null)?.from;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (ready && session) return <Navigate to={from} replace />;
+  // Already signed in: go back to where they were headed, or to their home screen.
+  if (ready && session) return <Navigate to={from ?? HOME[session.role]} replace />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -32,10 +34,9 @@ export function SignInPage() {
     setError(null);
     try {
       await signIn(email, password);
-      navigate(from, { replace: true });
+      // The redirect above takes over once the session is set.
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "We could not sign you in. Try again.");
-    } finally {
       setBusy(false);
     }
   };
@@ -68,7 +69,7 @@ export function SignInPage() {
 
       {USING_MOCK_API && (
         <Card className="flex flex-col gap-3 border-dashed p-4">
-          <p className="text-sm font-medium">Sample accounts</p>
+          <h2 className="text-sm font-medium">Sample accounts</h2>
           <p className="text-sm text-muted">This is sample data, so pick an account to fill in the form.</p>
           <div className="flex flex-wrap gap-2">
             {SAMPLE_ACCOUNTS.map((account) => (
@@ -86,6 +87,13 @@ export function SignInPage() {
               </Button>
             ))}
           </div>
+          <p className="text-sm text-muted">
+            Or{" "}
+            <Link to={`/invite/${SAMPLE_INVITE.token}`} className="font-medium text-brand-700 underline">
+              open a sample invitation
+            </Link>{" "}
+            to see how a new client sets their password.
+          </p>
         </Card>
       )}
     </main>

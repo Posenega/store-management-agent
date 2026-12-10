@@ -4,6 +4,7 @@ import { createMockApi } from "./mockApi";
 
 const OWNER = "owner@sample-store.test";
 const NEW_CLIENT = "new@sample-store.test";
+const OPERATOR = "operator@store-agent.test";
 const STEP = 100;
 
 /** A signed-in mock whose jobs only move when a test advances the clock. */
@@ -35,6 +36,63 @@ describe("account", () => {
   it("keeps each store's products separate", async () => {
     expect((await fresh(OWNER).listJobs()).length).toBeGreaterThan(0);
     expect(await fresh(NEW_CLIENT).listJobs()).toEqual([]);
+  });
+});
+
+describe("invitation", () => {
+  it("lets a new client set a password once, then the link stops working", async () => {
+    const api = createMockApi({ delayMs: 0 });
+    await expect(api.getInvite("wrong-token")).rejects.toMatchObject({ code: "not-found" });
+    expect((await api.getInvite("sample-invite")).email).toBe(NEW_CLIENT);
+    await expect(api.acceptInvite("sample-invite", "short")).rejects.toBeInstanceOf(ApiError);
+    const session = await api.acceptInvite("sample-invite", "a-good-password");
+    expect(session).toMatchObject({ email: NEW_CLIENT, role: "client" });
+    await expect(api.getInvite("sample-invite")).rejects.toMatchObject({ code: "not-found" });
+  });
+});
+
+describe("operator", () => {
+  it("is closed to clients, and the operator has no store of their own", async () => {
+    await expect(fresh(OWNER).operator.listRuns()).rejects.toMatchObject({ code: "not-allowed" });
+    await expect(fresh(OPERATOR).listJobs()).rejects.toMatchObject({ code: "not-allowed" });
+  });
+
+  it("reports costs that are exactly the sum of the usage events", async () => {
+    const client = fresh(OWNER);
+    const created = await client.createJob({ productFile: productFile(), photos: [photo()], imageMode: "generate" });
+    await steps(4);
+    await client.requestChanges(created.jobId, "page", "Shorter.");
+    await steps(2);
+
+    // The operator looks at the same data, so sign in on the same mock.
+    await client.signOut();
+    await client.signIn(OPERATOR, "long-enough-password");
+    const [jobs, events, runs] = await Promise.all([client.operator.listJobs(), client.operator.listUsageEvents(), client.operator.listRuns()]);
+
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const job of jobs) {
+      const sum = events.filter((event) => event.jobId === job.jobId).reduce((total, event) => total + event.costUsd, 0);
+      expect(job.costUsd).toBeCloseTo(sum, 6);
+    }
+    const total = events.reduce((sum, event) => sum + event.costUsd, 0);
+    expect(jobs.reduce((sum, job) => sum + job.costUsd, 0)).toBeCloseTo(total, 6);
+    // Every event belongs to a run that exists.
+    const runIds = new Set(runs.map((run) => run.runId));
+    expect(events.every((event) => runIds.has(event.runId))).toBe(true);
+    // The rewrite added a second content run for the new job.
+    expect(runs.filter((run) => run.jobId === created.jobId && run.agent === "content").length).toBe(2);
+  });
+
+  it("counts a retry after a failure as a second attempt", async () => {
+    const client = fresh(OWNER);
+    await client.retryJob("job-1005");
+    await steps(1);
+    await client.signOut();
+    await client.signIn(OPERATOR, "long-enough-password");
+    const catalog = (await client.operator.listRuns()).filter((run) => run.jobId === "job-1005" && run.agent === "catalog");
+    expect(catalog.map((run) => run.attempt).sort()).toEqual([1, 2]);
+    expect(catalog.find((run) => run.attempt === 1)?.status).toBe("failed");
+    expect(catalog.find((run) => run.attempt === 2)?.status).toBe("succeeded");
   });
 });
 

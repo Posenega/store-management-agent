@@ -172,7 +172,7 @@ const Blocks = ({ blocks }: { blocks: Block[] }) => (
 );
 
 const SectionLabel = ({ children }: { children: string }) => (
-  <h3 className="text-[13px] font-semibold uppercase tracking-wide text-muted">{children}</h3>
+  <h2 className="text-[13px] font-semibold uppercase tracking-wide text-muted">{children}</h2>
 );
 
 /**
@@ -184,7 +184,8 @@ export function PagePreview({ page, name }: { page: PageSpec; name: string }) {
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
         <SectionLabel>Next to the product photos</SectionLabel>
-        <h2 className="text-2xl font-semibold tracking-tight">{name}</h2>
+        {/* Styled like the page's title, but not a heading: the screen already has the name as its main heading. */}
+        <p className="text-2xl font-semibold tracking-tight">{name}</p>
         <p className="font-medium">{page.shortDescription.tagline}</p>
         <p>{page.shortDescription.text}</p>
         <ul className="flex list-disc flex-col gap-1 pl-5">

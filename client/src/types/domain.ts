@@ -2,10 +2,20 @@
 
 import type { JobStatus } from "./product-schema";
 
+/** A client runs one store. The operator runs the service and sees every store. */
+export type Role = "client" | "operator";
+
 /** Who is signed in. Accounts are created by invitation; there is no public sign-up. */
 export interface Session {
   email: string;
-  tenantId: string;
+  role: Role;
+  /** The client's store. Null for the operator, who belongs to no single store. */
+  tenantId: string | null;
+}
+
+/** An invitation a new client opens to set their password. */
+export interface Invite {
+  email: string;
 }
 
 export type ConnectedSystem = "odoo" | "woocommerce";
@@ -67,6 +77,7 @@ export type AgentName = "orchestrator" | "intake" | "catalog" | "content" | "ima
 export interface AgentRun {
   runId: string;
   jobId: string;
+  tenantId: string;
   agent: AgentName;
   status: "running" | "succeeded" | "failed";
   /** The job status this run belongs to. */
@@ -81,10 +92,23 @@ export interface AgentRun {
 export interface UsageEvent {
   eventId: string;
   jobId: string;
+  tenantId: string;
   runId: string;
   agent: AgentName;
   provider: string;
   kind: "model" | "image";
   costUsd: number;
   at: string;
+}
+
+/** One product as the operator sees it, across every store. */
+export interface JobSummary {
+  jobId: string;
+  tenantId: string;
+  storeName: string;
+  productName: string;
+  status: JobStatus;
+  /** The sum of the job's usage events. */
+  costUsd: number;
+  updatedAt: string;
 }

@@ -28,7 +28,7 @@ npm run build       # builds the production bundle into client/dist
 ## Try the flow
 
 The app opens on a sign-in page. While it runs on sample data, that page offers
-two sample accounts:
+three sample accounts and a sample invitation:
 
 - **A store with products.** Products at every step: one waiting for its page
   to be confirmed, one waiting for its images, one blocked on a question, one
@@ -36,6 +36,10 @@ two sample accounts:
 - **A new store, not set up yet.** Goes through first-run setup: name the
   store, connect Odoo and WooCommerce (an address containing `fail` shows a
   refused connection), or ask for the setup to be done for you.
+- **The operator.** That is you: the agents, every product's runs, and what
+  the AI calls have cost, across all stores. Clients cannot open these screens.
+- **A sample invitation.** How a new client sets their password. The link
+  works once.
 
 A product you upload moves through the steps by itself every few seconds,
 standing in for the agents' work, until it is your turn to confirm.
@@ -49,16 +53,17 @@ client/                 React app (Vite, TypeScript, Tailwind)
       types.ts          The contract between screens and data (StoreAgentApi)
       index.ts          Chooses the implementation. Today: the mock
       mock/             In-memory sample data that follows the job rules
-    auth/               Who is signed in, and the guard around signed-in screens
+    auth/               Who is signed in, and guards by sign-in and by role
     components/
       form/             Text fields, select, file drop area
-      layout/           App shell: sidebar and page frame
-      product/          Steps, page preview, the two confirmations, product card
+      layout/           The shared frame, the client's shell, the operator's shell
+      product/          Steps, page preview, the two confirmations, card and row
       setup/            Connection form, store profile, "set it up for me"
       ui/               Button, Badge, Card, Modal, Alert, empty/loading/error states
-    hooks/              Loading helpers, and live refresh of products
-    lib/                Status wording, client steps, formatting, safe page text
-    pages/              One file per screen
+    hooks/              Loading helpers, live refresh, page titles
+    lib/                Status wording, client steps, agent roster, formatting, safe page text
+    pages/              One file per client screen
+      operator/         Agents, runs, run detail, costs
     types/              Product schema, job states, store and usage types
     config.ts           App name, upload limits, redo limit
     index.css           Design tokens (colours, font, radii)
@@ -97,7 +102,11 @@ No other screen needs to change.
 - **Redos are unlimited for now.** `REDO_LIMIT` in `client/src/config.ts` is
   the one setting to change when a limit is decided.
 - **Accounts are by invitation.** There is a sign-in page and no public
-  sign-up.
+  sign-up. A new client sets a password from a one-time link.
+- **Clients and the operator see different things.** Agent names, runs and
+  costs are for the operator only.
+- **Costs are never stored twice.** A product's cost, and every total, is the
+  sum of its usage events.
 - **Plain words for clients.** Status labels and hints live in
   `client/src/lib/status.ts`. Agent names and internal terms stay out of the
   client's screens.
@@ -108,13 +117,20 @@ No other screen needs to change.
 
 ## Status
 
-Phase 1 (frontend foundation) is done.
+Phase 1 (frontend foundation) and Phase 2 (MVP screens on sample data) are
+done. Every screen runs on the mock API; nothing is connected to a real
+backend, model, Odoo or WooCommerce yet. That starts in Phase 3.
 
-Phase 2 (MVP screens on sample data) is mostly built: sign-in, first-run
-setup, upload, the product screen with both confirmations, waiting list,
-activity, plan and usage, and settings.
+Client screens: sign-in, invitation, first-run setup, products (grid, list,
+search), upload, the product screen with both confirmations, waiting list,
+activity, plan and usage, settings.
 
-Not built yet: the invitation screen where a new client sets a password, a
-list view and search on the Products screen, and the operator screens (agents,
-run detail, costs). Keyboard-only and screen-reader use have not been tested
-end to end.
+Operator screens: agents, runs, run detail, costs. Every cost figure is a sum
+of the same usage events, so the breakdowns always add up to the total.
+
+Accessibility: every screen passed an automated audit (axe, WCAG 2.1 A and
+AA) at desktop and phone width, with keyboard checks for the skip link, focus
+on moving between screens, and dialogs. It has not been tested with a real
+screen reader.
+
+Still open in Phase 2: a walkthrough with a real product file.

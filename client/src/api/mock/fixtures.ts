@@ -4,11 +4,18 @@ import type { Job, JobStatus, ProductFacts, ProductIdentity } from "../../types/
 import type { PlanUsage, Store } from "../../types/domain";
 import { buildSampleImages, buildSamplePage, placeholderImage } from "./sampleContent";
 
-/** Two sample accounts: a store that is already running, and a brand-new one that has to go through setup. */
+/**
+ * Sample accounts: a store that is already running, a brand-new one that has to
+ * go through setup, and the operator who runs the service.
+ */
 export const SAMPLE_ACCOUNTS = [
-  { email: "owner@sample-store.test", tenantId: "tenant-sample", label: "A store with products" },
-  { email: "new@sample-store.test", tenantId: "tenant-new", label: "A new store, not set up yet" },
+  { email: "owner@sample-store.test", tenantId: "tenant-sample", role: "client", label: "A store with products" },
+  { email: "new@sample-store.test", tenantId: "tenant-new", role: "client", label: "A new store, not set up yet" },
+  { email: "operator@store-agent.test", tenantId: null, role: "operator", label: "The operator (you)" },
 ] as const;
+
+/** An unused invitation, so the invitation screen can be tried. It belongs to the new store's account. */
+export const SAMPLE_INVITE = { token: "sample-invite", email: "new@sample-store.test" } as const;
 
 const CATEGORIES = ["Bathroom Safety", "Daily Living Aids", "Mobility", "Comfort and Sleep", "Health Monitors"];
 

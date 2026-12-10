@@ -13,6 +13,7 @@ import { Card } from "../components/ui/Card";
 import { ErrorState, LoadingState } from "../components/ui/States";
 import { useAsync } from "../hooks/useAsync";
 import { useJob } from "../hooks/useJob";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { formatPrice } from "../lib/format";
 import { STATUS_META } from "../lib/status";
 import type { Job } from "../types/product-schema";
@@ -24,6 +25,7 @@ export function ProductPage() {
   const { jobId = "" } = useParams();
   const { state, setJob, reload } = useJob(jobId);
   const store = useAsync(useCallback(() => api.getStore(), []));
+  usePageTitle(state.status === "ready" ? state.data.identity.name || "Unnamed product" : "Product");
 
   if (state.status === "loading") return <LoadingState label="Loading this product" />;
   if (state.status === "error") return <ErrorState message={state.message} onRetry={reload} />;
