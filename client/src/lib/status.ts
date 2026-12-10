@@ -1,5 +1,6 @@
 // How each job status is shown to a client: plain words, a tone, and whose turn it is.
-// Agent names and internal terms never appear here.
+// Internal status names never appear here. The agents themselves are named on the
+// live activity panels, with the wording in ./agents.
 
 import type { JobStatus } from "../types/product-schema";
 

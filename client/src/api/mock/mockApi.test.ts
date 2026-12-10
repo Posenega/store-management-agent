@@ -222,6 +222,52 @@ describe("job rules", () => {
   });
 });
 
+describe("live activity", () => {
+  it("shows which agent is working on a product at each step, without any cost", async () => {
+    const api = fresh();
+    const job = await api.createJob({ productFile: productFile(), photos: [photo()], imageMode: "generate" });
+    const working = async () => (await api.listActivity(job.jobId)).filter((run) => run.status === "running").map((run) => run.agent).sort();
+
+    expect(await working()).toEqual([]);
+    await steps(1);
+    expect(await working()).toEqual(["intake"]);
+    await steps(1);
+    expect(await working()).toEqual(["content", "image"]);
+    await steps(1);
+    expect(await working()).toEqual(["qa"]);
+    await steps(1);
+    expect(await working()).toEqual([]);
+
+    const done = await api.listActivity(job.jobId);
+    expect(done.map((run) => run.agent).sort()).toEqual(["content", "image", "intake", "qa"]);
+    expect(done.every((run) => run.status === "succeeded" && run.finishedAt !== null)).toBe(true);
+    expect(done.every((run) => !("costUsd" in run))).toBe(true);
+  });
+
+  it("only the page writer works when the client asks for a rewrite", async () => {
+    const api = fresh();
+    await api.requestChanges("job-1007", "page", "Shorter.");
+    const running = (await api.listActivity("job-1007")).filter((run) => run.status === "running").map((run) => run.agent);
+    expect(running).toEqual(["content"]);
+  });
+
+  it("adds the product to Odoo before publishing it to the website", async () => {
+    const api = fresh();
+    await api.confirmPage("job-1007");
+    await api.confirmImages("job-1007");
+    const running = async () => (await api.listActivity("job-1007")).filter((run) => run.status === "running").map((run) => run.agent);
+    expect(await running()).toEqual(["catalog"]);
+    await vi.advanceTimersByTimeAsync(STEP * 0.6);
+    expect(await running()).toEqual(["publisher"]);
+  });
+
+  it("covers all of a client's products, and never another store's", async () => {
+    const all = await fresh(OWNER).listActivity();
+    expect(new Set(all.map((run) => run.tenantId))).toEqual(new Set(["tenant-sample"]));
+    await expect(fresh(PHARMACY).listActivity("job-1007")).rejects.toMatchObject({ code: "not-found" });
+  });
+});
+
 describe("new products", () => {
   it("moves a new product to the page confirmation on its own", async () => {
     const api = fresh();

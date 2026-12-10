@@ -90,9 +90,13 @@ const localUrl = (file: File, fallbackLabel: string): string => {
 
 const cents = (usd: number) => Math.round(usd * 100) / 100;
 
+/** The statuses in which the agents, not the client, have the next move. */
+const STATUS_IS_WORK = new Set<JobStatus>(["uploaded", "extracting", "creating", "qa", "publishing"]);
+
 export function createMockApi(options: MockOptions = {}): StoreAgentApi {
   const delayMs = options.delayMs ?? 350;
-  const stepMs = options.stepMs ?? 2600;
+  // Slow enough that a person can watch each agent take its turn.
+  const stepMs = options.stepMs ?? 4000;
   const autoAdvance = options.autoAdvance ?? true;
   const redoLimit = options.redoLimit ?? null;
 
@@ -140,7 +144,9 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
   function tenant(): Tenant {
     if (!session) throw new ApiError("signed-out", "Please sign in again.");
     if (!session.tenantId) throw new ApiError("not-allowed", "This account does not belong to a store.");
-    return tenants[session.tenantId];
+    const owner = tenants[session.tenantId];
+    startSampleJobs(owner);
+    return owner;
   }
 
   function requireOperator(): void {
@@ -215,7 +221,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
   const imageCharges = (job: Job, count: number): Charge[] =>
     job.imageMode === "own" ? [model(PRICE.altText)] : Array.from({ length: count }, () => image(PRICE.image));
 
-  /** Gives a sample job the history a job at its status would have. */
+  /** Gives a sample job the history a job at its status would have: only the steps it has finished. */
   function seedHistory(job: Job): void {
     let clock = Date.parse(job.createdAt);
     const step = (agent: AgentName, during: JobStatus, seconds: number, charges: Charge[] = [], error: string | null = null) => {
@@ -223,10 +229,12 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       clock = start + seconds * 1000;
       logRun(job, agent, during, start, clock, charges, error);
     };
+    if (job.status === "uploaded" || job.status === "extracting") return;
     step("intake", "extracting", 38, [model(PRICE.intake)]);
-    if (job.status === "needs-answer") return;
+    if (job.status === "needs-answer" || job.status === "creating") return;
     step("content", "creating", 71, [model(PRICE.content)]);
     step("image", "creating", 96, imageCharges(job, job.images.length || 4));
+    if (job.status === "qa") return;
     step("qa", "qa", 44, [model(PRICE.qa)]);
     if (job.status === "failed") step("catalog", "publishing", 9, [], job.failure?.reason ?? "The store did not accept the product.");
     if (job.status === "live") {
@@ -234,6 +242,42 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       step("publisher", "publishing", 21);
     }
   }
+
+  /** Which agents are working on a job at this moment, going by its status. */
+  function activeAgents(job: Job): AgentName[] {
+    switch (job.status) {
+      case "extracting":
+        return ["intake"];
+      case "creating": {
+        const redo = redos.get(job.jobId);
+        if (redo?.target === "page") return ["content"];
+        if (redo?.target === "images") return ["image"];
+        return job.page ? [] : ["content", "image"];
+      }
+      case "qa":
+        return ["qa"];
+      case "publishing":
+        // The product goes to Odoo first, then to the website.
+        return Date.now() - Date.parse(job.updatedAt) < stepMs / 2 ? ["catalog"] : ["publisher"];
+      default:
+        return [];
+    }
+  }
+
+  /** The work in progress on a job, in the same shape as finished runs. */
+  const runningRuns = (job: Job): AgentRun[] =>
+    activeAgents(job).map((agent) => ({
+      runId: `live-${job.jobId}-${agent}`,
+      jobId: job.jobId,
+      tenantId: job.tenantId,
+      agent,
+      status: "running",
+      during: job.status,
+      startedAt: job.updatedAt,
+      finishedAt: null,
+      attempt: 1 + runs.filter((run) => run.jobId === job.jobId && run.agent === agent && run.status === "failed").length,
+      error: null,
+    }));
 
   // ---------- The agents, simulated ----------
 
@@ -332,9 +376,17 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
   }
 
   for (const owner of Object.values(tenants)) {
+    for (const job of owner.jobs.values()) seedHistory(job);
+  }
+
+  // Sample jobs that are mid-way start moving when someone first looks at their
+  // store, not when the page loads, so there is live work to watch after signing in.
+  const started = new Set<string>();
+  function startSampleJobs(owner: Tenant): void {
+    if (started.has(owner.store.tenantId)) return;
+    started.add(owner.store.tenantId);
     for (const job of owner.jobs.values()) {
-      seedHistory(job);
-      // Jobs in the sample data that are mid-way keep moving once the app starts.
+      job.updatedAt = STATUS_IS_WORK.has(job.status) ? now() : job.updatedAt;
       run(owner, job.jobId);
     }
   }
@@ -388,6 +440,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       async listStores() {
         await wait();
         requireOperator();
+        Object.values(tenants).forEach(startSampleJobs);
         return Object.values(tenants).map(
           (owner): StoreSummary => ({
             tenantId: owner.store.tenantId,
@@ -423,7 +476,8 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       async listRuns() {
         await wait();
         requireOperator();
-        return copy(runs).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+        const live = Object.values(tenants).flatMap((owner) => [...owner.jobs.values()].flatMap(runningRuns));
+        return [...live, ...copy(runs)].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
       },
 
       async listUsageEvents() {
@@ -579,6 +633,16 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       job.failure = null;
       run(owner, jobId);
       return copy(job);
+    },
+
+    async listActivity(jobId) {
+      await wait();
+      const owner = tenant();
+      // find() refuses a product that belongs to another store.
+      const jobs = jobId ? [find(jobId)] : [...owner.jobs.values()];
+      const ids = new Set(jobs.map((job) => job.jobId));
+      const finished = copy(runs.filter((item) => ids.has(item.jobId)));
+      return [...jobs.flatMap(runningRuns), ...finished].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     },
 
     async updateKeyFields(jobId, fields: KeyFields) {

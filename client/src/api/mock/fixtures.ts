@@ -61,7 +61,7 @@ export const newStore: Store = {
 export const samplePlanUsage: PlanUsage = {
   planName: "Starter",
   productsPerMonth: 30,
-  productsUsed: 6,
+  productsUsed: 8,
   periodEndsAt: "2026-12-31",
 };
 
@@ -207,6 +207,22 @@ export function buildSampleJobs(): Job[] {
           { id: "q-1", field: "identity.name", question: "Your file does not give a product name. What should this product be called?", answer: null, blocking: true },
         ],
       },
+    }),
+    makeJob({
+      jobId: "job-1010",
+      status: "extracting",
+      identity: { name: "Bath Step" },
+      createdAt: "2026-12-10T09:41:00Z",
+      updatedAt: "2026-12-10T09:41:00Z",
+      extra: { sourcePhotos: [{ file: "bath-step.jpg" }] },
+    }),
+    makeJob({
+      jobId: "job-1009",
+      status: "creating",
+      identity: { name: "Weekly Pill Organizer", price: 12 },
+      createdAt: "2026-12-10T09:20:00Z",
+      updatedAt: "2026-12-10T09:24:00Z",
+      extra: { sourcePhotos: [{ file: "pill-organizer.jpg" }] },
     }),
     makeJob({
       jobId: "job-1005",

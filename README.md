@@ -44,8 +44,10 @@ four sample accounts and a sample invitation:
 - **A sample invitation.** How a new client sets their password. The link
   works once.
 
-A product you upload moves through the steps by itself every few seconds,
-standing in for the agents' work, until it is your turn to confirm.
+A product you upload moves through the steps by itself, a few seconds per
+step, standing in for the agents' work, until it is your turn to confirm. Open
+the product, or the Activity screen, to watch the agents take their turns. The
+first sample store also has two products that start moving when you sign in.
 
 ## What is here
 
@@ -60,6 +62,7 @@ client/                 React app (Vite, TypeScript, Tailwind)
     components/
       form/             Text fields, select, file drop area
       layout/           The shared frame, the client's shell, the operator's shell
+      agents/           The live agent graph, per product and across products
       product/          Steps, page preview, the two confirmations, card and row
       setup/            Connection form, store profile, "set it up for me"
       ui/               Button, Badge, Card, Modal, Alert, empty/loading/error states
@@ -106,13 +109,17 @@ No other screen needs to change.
   the one setting to change when a limit is decided.
 - **Accounts are by invitation.** There is a sign-in page and no public
   sign-up. A new client sets a password from a one-time link.
-- **Clients and the operator see different things.** Agent names, runs and
-  costs are for the operator only.
+- **Clients and the operator see different things.** Costs, and the
+  technical side of each agent, are for the operator only.
 - **Costs are never stored twice.** A product's cost, and every total, is the
   sum of its usage events.
 - **Plain words for clients.** Status labels and hints live in
-  `client/src/lib/status.ts`. Agent names and internal terms stay out of the
-  client's screens.
+  `client/src/lib/status.ts`, and each agent's client-facing role and wording
+  in `client/src/lib/agents.ts`.
+- **Clients watch the agents work.** Each product has a live, clickable graph
+  of the agents, and the Activity screen shows who is busy across all
+  products. Clients see what each agent does and did. They never see what it
+  reads, its tools, its model or what it cost.
 - **Page text is shown safely.** Only `<strong>` and `<em>` are allowed in
   page text; everything else is escaped (`client/src/lib/html.ts`).
 - **Design tokens.** Colours, font and radii are defined once in
@@ -125,8 +132,9 @@ done. Every screen runs on the mock API; nothing is connected to a real
 backend, model, Odoo or WooCommerce yet. That starts in Phase 3.
 
 Client screens: sign-in, invitation, first-run setup, products (grid, list,
-search), upload, the product screen with both confirmations, waiting list,
-activity, plan and usage, settings.
+search), upload, the product screen with the live agent graph and both
+confirmations, waiting list, activity with the agents working right now, plan
+and usage, settings.
 
 Operator screens: stores, agents, runs (all stores or one), run detail, costs. Every cost figure is a sum
 of the same usage events, so the breakdowns always add up to the total.

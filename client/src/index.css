@@ -65,3 +65,38 @@
     }
   }
 }
+
+/* Live agent activity. Both animations stop when the viewer asks for reduced motion (see above). */
+@keyframes agent-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand-600) 40%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+@keyframes agent-flow {
+  to {
+    background-position: 0 12px;
+  }
+}
+@keyframes agent-flow-across {
+  to {
+    background-position: 12px 0;
+  }
+}
+/* The ring that spreads from an agent while it works. */
+.agent-working {
+  animation: agent-ring 1.4s ease-out infinite;
+}
+/* A dashed line that appears to run from the orchestrator down to a working agent. */
+.agent-link-live {
+  background-image: linear-gradient(to bottom, var(--color-brand-600) 50%, transparent 50%);
+  background-size: 2px 6px;
+  animation: agent-flow 0.5s linear infinite;
+}
+.agent-link-live-across {
+  background-image: linear-gradient(to right, var(--color-brand-600) 50%, transparent 50%);
+  background-size: 6px 2px;
+  animation: agent-flow-across 0.5s linear infinite;
+}

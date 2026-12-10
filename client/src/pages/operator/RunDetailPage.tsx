@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router";
+import { AgentPanel } from "../../components/agents/AgentPanel";
 import { Badge, StatusBadge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/States";
@@ -47,6 +48,19 @@ export function RunDetailPage() {
         </p>
       </div>
 
+      <AgentPanel
+        title="The agents on this product, as the client sees them"
+        progress={{
+          status: job.status,
+          // The operator's summary has no confirmation records, so they are read off how far the product has got.
+          imagesConfirmed: job.status === "publishing" || job.status === "live" || runs.some((run) => run.agent === "catalog"),
+          pageConfirmed: job.status === "awaiting-image-confirmation" || job.status === "publishing" || job.status === "live" || runs.some((run) => run.agent === "catalog"),
+        }}
+        runs={[...runs].reverse()}
+      />
+
+      <h2 className="text-lg font-semibold">Every run, with its cost</h2>
+
       {runs.length === 0 ? (
         <EmptyState title="No runs yet" hint="This product has been uploaded but no agent has worked on it yet." />
       ) : (
@@ -59,7 +73,7 @@ export function RunDetailPage() {
                 <Card className="flex flex-col gap-3 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold">{AGENTS[run.agent].title}</h2>
+                      <h3 className="font-semibold">{AGENTS[run.agent].title}</h3>
                       <Badge tone={run.status === "succeeded" ? "ok" : run.status === "failed" ? "bad" : "work"}>
                         {run.status === "succeeded" ? "Succeeded" : run.status === "failed" ? "Failed" : "Running"}
                       </Badge>

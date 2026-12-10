@@ -80,6 +80,11 @@ export interface StoreAgentApi {
   /** Answers a question raised about the client's file. A blocking answer lets the job continue. */
   answerQuestion(jobId: string, questionId: string, answer: string): Promise<Job>;
   retryJob(jobId: string): Promise<Job>;
+  /**
+   * What the agents have done, and are doing right now, on the client's own
+   * products. Pass a product to narrow it. Carries no cost information.
+   */
+  listActivity(jobId?: string): Promise<AgentRun[]>;
 
   // ----- Page confirmation -----
   updateKeyFields(jobId: string, fields: KeyFields): Promise<Job>;
