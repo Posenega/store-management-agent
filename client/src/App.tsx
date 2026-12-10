@@ -4,9 +4,11 @@ import { AppShell } from "./components/layout/AppShell";
 import { OperatorShell } from "./components/layout/OperatorShell";
 import { ActivityPage } from "./pages/ActivityPage";
 import { InvitePage } from "./pages/InvitePage";
+import { LivePage } from "./pages/LivePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { AgentsPage } from "./pages/operator/AgentsPage";
 import { CostsPage } from "./pages/operator/CostsPage";
+import { OperatorLivePage } from "./pages/operator/OperatorLivePage";
 import { RunDetailPage } from "./pages/operator/RunDetailPage";
 import { RunsPage } from "./pages/operator/RunsPage";
 import { StoresPage } from "./pages/operator/StoresPage";
@@ -34,6 +36,7 @@ export function App() {
               <Route element={<OperatorShell />}>
                 <Route index element={<Navigate to="stores" replace />} />
                 <Route path="stores" element={<StoresPage />} />
+                <Route path="live" element={<OperatorLivePage />} />
                 <Route path="agents" element={<AgentsPage />} />
                 <Route path="runs" element={<RunsPage />} />
                 <Route path="runs/:jobId" element={<RunDetailPage />} />
@@ -49,6 +52,7 @@ export function App() {
                 <Route index element={<ProductsPage />} />
                 <Route path="upload" element={<UploadPage />} />
                 <Route path="products/:jobId" element={<ProductPage />} />
+                <Route path="live" element={<LivePage />} />
                 <Route path="waiting" element={<WaitingPage />} />
                 <Route path="activity" element={<ActivityPage />} />
                 <Route path="plan" element={<PlanPage />} />

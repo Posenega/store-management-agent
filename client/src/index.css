@@ -100,3 +100,85 @@
   background-size: 6px 2px;
   animation: agent-flow-across 0.5s linear infinite;
 }
+
+/*
+ * The Live screen. Motion here only ever means "work is happening": a ring
+ * around what is working, dashes running along an edge, a card sliding to its
+ * next step. All of it stops under reduced motion (see above), and when the
+ * viewer presses Pause.
+ */
+@keyframes live-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand-600) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+@keyframes live-dot-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-ok-700) 50%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@keyframes live-dash {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+@keyframes live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes live-line {
+  to {
+    background-position: 10px 0;
+  }
+}
+.live-pulse {
+  animation: live-ring 1.4s ease-out infinite;
+}
+.live-dot {
+  animation: live-dot-ring 1.6s ease-out infinite;
+}
+.live-spin {
+  animation: live-spin 1.2s linear infinite;
+}
+/* An edge with work flowing along it. */
+.live-edge-flow {
+  stroke-dasharray: 6 4;
+  animation: live-dash 0.6s linear infinite;
+}
+/* The line between two steps of the simple flow, while the step before it works. */
+.live-line-flow {
+  background-image: linear-gradient(to right, var(--color-brand-600) 60%, transparent 60%);
+  background-size: 10px 2px;
+  animation: live-line 0.6s linear infinite;
+}
+[data-live-paused="true"] :is(.live-pulse, .live-dot, .live-spin, .live-edge-flow, .live-line-flow) {
+  animation-play-state: paused;
+}
+
+/* React Flow, dressed in the app's tokens. */
+.react-flow.live-graph {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--color-line-strong);
+  --xy-minimap-background-color: var(--color-surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-canvas) 70%, transparent);
+  --xy-attribution-background-color: transparent;
+  font-family: var(--font-sans);
+}
+.react-flow.live-graph .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.react-flow.live-graph .react-flow__node {
+  cursor: default;
+}
+/* The library's credit link, at a contrast that can be read. */
+.react-flow.live-graph .react-flow__attribution a {
+  color: var(--color-muted);
+}

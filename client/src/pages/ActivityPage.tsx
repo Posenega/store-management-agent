@@ -1,10 +1,9 @@
 import { Link } from "react-router";
-import { LivePanel } from "../components/agents/LivePanel";
 import { StatusBadge } from "../components/ui/Badge";
+import { ButtonLink } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui/States";
-import { useActivity } from "../hooks/useActivity";
 import { useJobs } from "../hooks/useJobs";
 import { formatDate } from "../lib/format";
 import { CLIENT_STEPS, currentStep } from "../lib/steps";
@@ -13,7 +12,6 @@ import type { Job } from "../types/product-schema";
 /** Every product, grouped by the step it is on. */
 export function ActivityPage() {
   const jobs = useJobs();
-  const activity = useActivity();
 
   // A live product has passed every step, so it is listed under the last one.
   const groups = CLIENT_STEPS.map((label, index) => ({
@@ -24,15 +22,18 @@ export function ActivityPage() {
 
   return (
     <>
-      <PageHeader title="Activity" hint="The agents at work, and all your products grouped by the step each one is on." />
+      <PageHeader title="Activity" hint="All your products, grouped by the step each one is on."
+        action={
+          <ButtonLink to="/live" variant="secondary">
+            Watch live
+          </ButtonLink>
+        } />
 
       {jobs.status === "loading" && <LoadingState />}
       {jobs.status === "error" && <ErrorState message={jobs.message} onRetry={jobs.reload} />}
       {jobs.status === "ready" && jobs.data.length === 0 && (
         <EmptyState title="No activity yet" hint="Once you upload a product, you can follow it here step by step." />
       )}
-
-      {jobs.status === "ready" && jobs.data.length > 0 && <LivePanel jobs={jobs.data} runs={activity.status === "ready" ? activity.data : []} />}
 
       {groups.map((group) => (
         <section key={group.label} className="flex flex-col gap-2">

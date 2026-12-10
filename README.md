@@ -46,8 +46,31 @@ four sample accounts and a sample invitation:
 
 A product you upload moves through the steps by itself, a few seconds per
 step, standing in for the agents' work, until it is your turn to confirm. Open
-the product, or the Activity screen, to watch the agents take their turns. The
-first sample store also has two products that start moving when you sign in.
+**Live** to watch the agents take their turns across all your products, or
+open one product to follow it alone. The first sample store also has two
+products that start moving when you sign in.
+
+## The Live screen
+
+"Live" in the navigation shows the agents at work, with numbers, icons and
+motion in place of sentences. Explanations are in tooltips and in the details
+drawer.
+
+- **Simple** (the default): the steps a product goes through, Read, Write,
+  Images, Check, the two confirmations, Publish. Each product's thumbnail sits
+  on the step it has reached and slides along when it moves.
+- **Advanced**: a graph (React Flow) of the orchestrator, the agents, and what
+  they read from and write to. Edges animate while work flows along them and
+  carry a count. A return edge from QA appears when work is sent back. Select
+  a node, or focus it and press Enter, for its details: Now, Recent runs,
+  Inputs/Outputs, and Cost (operator only).
+- The choice of view is remembered per person on that device. Below 1024 px
+  the Advanced graph is replaced by the same nodes as a list.
+- The operator has the same screen across every store, with a store filter and
+  cost.
+
+Both views, the four numbers, the queue and the feed are drawn from one
+derived state (`client/src/lib/live.ts`), so they cannot disagree.
 
 ## What is here
 
@@ -62,14 +85,15 @@ client/                 React app (Vite, TypeScript, Tailwind)
     components/
       form/             Text fields, select, file drop area
       layout/           The shared frame, the client's shell, the operator's shell
-      agents/           The live agent graph, per product and across products
+      agents/           The agent graph for one product
+      live/             The Live screen: simple flow, advanced graph, drawer, numbers, queue, feed
       product/          Steps, page preview, the two confirmations, card and row
       setup/            Connection form, store profile, "set it up for me"
       ui/               Button, Badge, Card, Modal, Alert, empty/loading/error states
     hooks/              Loading helpers, live refresh, page titles
-    lib/                Status wording, client steps, agent roster, formatting, safe page text
+    lib/                Status wording, client steps, agent roster, the Live screen's state, formatting, safe page text
     pages/              One file per client screen
-      operator/         Stores, agents, runs, run detail, costs
+      operator/         Stores, live, agents, runs, run detail, costs
     types/              Product schema, job states, store and usage types
     config.ts           App name, upload limits, redo limit
     index.css           Design tokens (colours, font, radii)
@@ -116,10 +140,14 @@ No other screen needs to change.
 - **Plain words for clients.** Status labels and hints live in
   `client/src/lib/status.ts`, and each agent's client-facing role and wording
   in `client/src/lib/agents.ts`.
-- **Clients watch the agents work.** Each product has a live, clickable graph
-  of the agents, and the Activity screen shows who is busy across all
-  products. Clients see what each agent does and did. They never see what it
-  reads, its tools, its model or what it cost.
+- **Clients watch the agents work.** The Live screen shows who is busy across
+  all products, and each product has its own graph of the agents. Clients see
+  what each agent does, did, reads and writes. They never see its tools, its
+  model or what it cost: the Cost tab and every cost figure are for the
+  operator only.
+- **Motion means work.** On the Live screen something moves only while an
+  agent is working. It all stops under the reduced-motion setting, and with
+  the Pause button.
 - **Page text is shown safely.** Only `<strong>` and `<em>` are allowed in
   page text; everything else is escaped (`client/src/lib/html.ts`).
 - **Design tokens.** Colours, font and radii are defined once in
@@ -132,12 +160,12 @@ done. Every screen runs on the mock API; nothing is connected to a real
 backend, model, Odoo or WooCommerce yet. That starts in Phase 3.
 
 Client screens: sign-in, invitation, first-run setup, products (grid, list,
-search), upload, the product screen with the live agent graph and both
-confirmations, waiting list, activity with the agents working right now, plan
-and usage, settings.
+search), live, upload, the product screen with its agent graph and both
+confirmations, waiting list, activity, plan and usage, settings.
 
-Operator screens: stores, agents, runs (all stores or one), run detail, costs. Every cost figure is a sum
-of the same usage events, so the breakdowns always add up to the total.
+Operator screens: stores, live (all stores or one), agents, runs (all stores
+or one), run detail, costs. Every cost figure is a sum of the same usage
+events, so the breakdowns always add up to the total.
 
 Accessibility: every screen passed an automated audit (axe, WCAG 2.1 A and
 AA) at desktop and phone width, with keyboard checks for the skip link, focus

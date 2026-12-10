@@ -232,8 +232,11 @@ describe("live activity", () => {
     await steps(1);
     expect(await working()).toEqual(["intake"]);
     await steps(1);
-    expect(await working()).toEqual(["content", "image"]);
-    await steps(1);
+    // The page is written first, then the images are prepared.
+    expect(await working()).toEqual(["content"]);
+    await vi.advanceTimersByTimeAsync(STEP * 0.6);
+    expect(await working()).toEqual(["image"]);
+    await vi.advanceTimersByTimeAsync(STEP * 0.4);
     expect(await working()).toEqual(["qa"]);
     await steps(1);
     expect(await working()).toEqual([]);

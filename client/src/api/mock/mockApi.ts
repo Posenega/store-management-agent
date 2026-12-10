@@ -252,7 +252,9 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         const redo = redos.get(job.jobId);
         if (redo?.target === "page") return ["content"];
         if (redo?.target === "images") return ["image"];
-        return job.page ? [] : ["content", "image"];
+        if (job.page) return [];
+        // The page is written first, then the images are prepared.
+        return Date.now() - Date.parse(job.updatedAt) < stepMs / 2 ? ["content"] : ["image"];
       }
       case "qa":
         return ["qa"];
@@ -335,8 +337,11 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         return true;
       case "creating": {
         const made = prepareContent(job, owner);
-        if (made.wrotePage) logRun(job, "content", "creating", start, end, [model(PRICE.content)]);
-        if (made.imagesMade > 0) logRun(job, "image", "creating", start, end, imageCharges(job, made.imagesMade));
+        // When both are needed, the page takes the first half of the step and the images the second.
+        const both = made.wrotePage && made.imagesMade > 0;
+        const middle = start + stepMs / 2;
+        if (made.wrotePage) logRun(job, "content", "creating", start, both ? middle : end, [model(PRICE.content)]);
+        if (made.imagesMade > 0) logRun(job, "image", "creating", both ? middle : start, end, imageCharges(job, made.imagesMade));
         move(job, "qa");
         return true;
       }

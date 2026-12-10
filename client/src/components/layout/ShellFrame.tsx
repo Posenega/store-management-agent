@@ -114,7 +114,8 @@ export function ShellFrame({ subtitle, logoUrl, nav, navLabel, children }: Shell
       </aside>
 
       <main id="content" tabIndex={-1} className="min-w-0 px-4 py-6 focus:outline-none md:px-8 md:py-8">
-        <div className="mx-auto flex max-w-5xl flex-col gap-6">{children}</div>
+        {/* A screen that marks itself data-wide, such as Live, gets the full width. */}
+        <div className="mx-auto flex max-w-5xl flex-col gap-6 has-[[data-wide]]:max-w-[92rem]">{children}</div>
       </main>
     </div>
   );

@@ -32,6 +32,7 @@ export function AppShell() {
   const connected = store.connections.odoo === "connected" && store.connections.woocommerce === "connected";
   const nav: ShellNavItem[] = [
     { to: "/", label: "Products", end: true },
+    { to: "/live", label: "Live" },
     { to: "/upload", label: "Add a product" },
     { to: "/waiting", label: "Waiting for you", count: waiting, countLabel: "waiting" },
     { to: "/activity", label: "Activity" },
