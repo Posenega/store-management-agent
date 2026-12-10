@@ -39,10 +39,10 @@ export function CostsPage() {
       {data.status === "error" && <ErrorState message={data.message} onRetry={data.reload} />}
       {data.status === "ready" &&
         (() => {
-          const { events, jobs } = data.data;
+          const { events, jobs, stores } = data.data;
           if (events.length === 0) return <EmptyState title="No costs yet" hint="Costs appear here once an agent makes its first paid call." />;
           const total = sumUsd(events.map((event) => event.costUsd));
-          const storeName = (tenantId: string) => jobs.find((job) => job.tenantId === tenantId)?.storeName ?? tenantId;
+          const storeName = (tenantId: string) => stores.find((store) => store.tenantId === tenantId)?.name ?? tenantId;
           const productName = (jobId: string) => jobs.find((job) => job.jobId === jobId)?.productName ?? jobId;
           const products = jobs.filter((job) => job.costUsd > 0).length;
 
@@ -65,7 +65,7 @@ export function CostsPage() {
               </Card>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <Breakdown title="By store" rows={breakdown(events, (e) => e.tenantId, storeName)} total={total} />
+                <Breakdown title="By store" rows={breakdown(events, (e) => e.tenantId, storeName, (key) => `/operator/runs?store=${key}`)} total={total} />
                 <Breakdown title="By agent" rows={breakdown(events, (e) => e.agent, (key) => AGENTS[key as keyof typeof AGENTS].title)} total={total} />
                 <Breakdown title="By provider" rows={breakdown(events, (e) => e.provider, (key) => key)} total={total} />
                 <Breakdown title="By product" rows={breakdown(events, (e) => e.jobId, productName, (key) => `/operator/runs/${key}`)} total={total} />

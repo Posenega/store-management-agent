@@ -5,8 +5,13 @@ import { useAsync } from "./useAsync";
 const POLL_MS = 4000;
 
 const load = async () => {
-  const [jobs, runs, events] = await Promise.all([api.operator.listJobs(), api.operator.listRuns(), api.operator.listUsageEvents()]);
-  return { jobs, runs, events };
+  const [stores, jobs, runs, events] = await Promise.all([
+    api.operator.listStores(),
+    api.operator.listJobs(),
+    api.operator.listRuns(),
+    api.operator.listUsageEvents(),
+  ]);
+  return { stores, jobs, runs, events };
 };
 
 /**

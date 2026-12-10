@@ -9,6 +9,7 @@ import { AgentsPage } from "./pages/operator/AgentsPage";
 import { CostsPage } from "./pages/operator/CostsPage";
 import { RunDetailPage } from "./pages/operator/RunDetailPage";
 import { RunsPage } from "./pages/operator/RunsPage";
+import { StoresPage } from "./pages/operator/StoresPage";
 import { PlanPage } from "./pages/PlanPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
@@ -31,7 +32,8 @@ export function App() {
             {/* The operator's screens, across all stores. */}
             <Route path="operator" element={<RequireRole role="operator" />}>
               <Route element={<OperatorShell />}>
-                <Route index element={<Navigate to="agents" replace />} />
+                <Route index element={<Navigate to="stores" replace />} />
+                <Route path="stores" element={<StoresPage />} />
                 <Route path="agents" element={<AgentsPage />} />
                 <Route path="runs" element={<RunsPage />} />
                 <Route path="runs/:jobId" element={<RunDetailPage />} />

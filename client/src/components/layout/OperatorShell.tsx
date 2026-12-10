@@ -2,6 +2,7 @@ import { Outlet } from "react-router";
 import { ShellFrame, type ShellNavItem } from "./ShellFrame";
 
 const NAV: ShellNavItem[] = [
+  { to: "/operator/stores", label: "Stores" },
   { to: "/operator/agents", label: "Agents" },
   { to: "/operator/runs", label: "Runs" },
   { to: "/operator/costs", label: "Costs" },

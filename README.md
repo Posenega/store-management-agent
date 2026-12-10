@@ -28,16 +28,19 @@ npm run build       # builds the production bundle into client/dist
 ## Try the flow
 
 The app opens on a sign-in page. While it runs on sample data, that page offers
-three sample accounts and a sample invitation:
+four sample accounts and a sample invitation:
 
 - **A store with products.** Products at every step: one waiting for its page
   to be confirmed, one waiting for its images, one blocked on a question, one
   that failed at publishing, and two that are live.
+- **A second store.** A different client with its own products and plan. It
+  cannot see the first store's products, and the first cannot see its.
 - **A new store, not set up yet.** Goes through first-run setup: name the
   store, connect Odoo and WooCommerce (an address containing `fail` shows a
   refused connection), or ask for the setup to be done for you.
-- **The operator.** That is you: the agents, every product's runs, and what
-  the AI calls have cost, across all stores. Clients cannot open these screens.
+- **The operator.** That is you: every client's store side by side, the
+  agents, every product's runs, and what the AI calls have cost. Clients
+  cannot open these screens.
 - **A sample invitation.** How a new client sets their password. The link
   works once.
 
@@ -63,7 +66,7 @@ client/                 React app (Vite, TypeScript, Tailwind)
     hooks/              Loading helpers, live refresh, page titles
     lib/                Status wording, client steps, agent roster, formatting, safe page text
     pages/              One file per client screen
-      operator/         Agents, runs, run detail, costs
+      operator/         Stores, agents, runs, run detail, costs
     types/              Product schema, job states, store and usage types
     config.ts           App name, upload limits, redo limit
     index.css           Design tokens (colours, font, radii)
@@ -125,7 +128,7 @@ Client screens: sign-in, invitation, first-run setup, products (grid, list,
 search), upload, the product screen with both confirmations, waiting list,
 activity, plan and usage, settings.
 
-Operator screens: agents, runs, run detail, costs. Every cost figure is a sum
+Operator screens: stores, agents, runs (all stores or one), run detail, costs. Every cost figure is a sum
 of the same usage events, so the breakdowns always add up to the total.
 
 Accessibility: every screen passed an automated audit (axe, WCAG 2.1 A and

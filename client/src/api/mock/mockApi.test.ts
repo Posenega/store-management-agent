@@ -5,6 +5,7 @@ import { createMockApi } from "./mockApi";
 const OWNER = "owner@sample-store.test";
 const NEW_CLIENT = "new@sample-store.test";
 const OPERATOR = "operator@store-agent.test";
+const PHARMACY = "pharmacy@sample-store.test";
 const STEP = 100;
 
 /** A signed-in mock whose jobs only move when a test advances the clock. */
@@ -34,8 +35,16 @@ describe("account", () => {
   });
 
   it("keeps each store's products separate", async () => {
-    expect((await fresh(OWNER).listJobs()).length).toBeGreaterThan(0);
+    const first = await fresh(OWNER).listJobs();
+    const second = await fresh(PHARMACY).listJobs();
+    expect(first.length).toBeGreaterThan(0);
+    expect(second.length).toBeGreaterThan(0);
+    expect(first.every((job) => job.tenantId === "tenant-sample")).toBe(true);
+    expect(second.every((job) => job.tenantId === "tenant-pharmacy")).toBe(true);
     expect(await fresh(NEW_CLIENT).listJobs()).toEqual([]);
+    // One store cannot open, or act on, another store's product.
+    await expect(fresh(PHARMACY).getJob(first[0].jobId)).rejects.toMatchObject({ code: "not-found" });
+    await expect(fresh(PHARMACY).confirmPage("job-1007")).rejects.toMatchObject({ code: "not-found" });
   });
 });
 
@@ -55,6 +64,17 @@ describe("operator", () => {
   it("is closed to clients, and the operator has no store of their own", async () => {
     await expect(fresh(OWNER).operator.listRuns()).rejects.toMatchObject({ code: "not-allowed" });
     await expect(fresh(OPERATOR).listJobs()).rejects.toMatchObject({ code: "not-allowed" });
+  });
+
+  it("sees every store, including one still in setup, and products from more than one store", async () => {
+    const api = fresh(OPERATOR);
+    const stores = await api.operator.listStores();
+    expect(stores.map((store) => store.tenantId).sort()).toEqual(["tenant-new", "tenant-pharmacy", "tenant-sample"]);
+    expect(stores.find((store) => store.tenantId === "tenant-new")?.setupComplete).toBe(false);
+    const tenantsWithJobs = new Set((await api.operator.listJobs()).map((job) => job.tenantId));
+    expect(tenantsWithJobs.size).toBe(2);
+    const tenantsWithSpend = new Set((await api.operator.listUsageEvents()).map((event) => event.tenantId));
+    expect(tenantsWithSpend.size).toBe(2);
   });
 
   it("reports costs that are exactly the sum of the usage events", async () => {

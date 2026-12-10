@@ -17,7 +17,7 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null);
 
 /** Where each kind of account lands after signing in. */
-export const HOME: Record<Role, string> = { client: "/", operator: "/operator/agents" };
+export const HOME: Record<Role, string> = { client: "/", operator: "/operator/stores" };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);

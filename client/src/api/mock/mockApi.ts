@@ -4,9 +4,20 @@
 // Nothing here calls a network or keeps data after a page reload.
 
 import { JOB_TRANSITIONS, type Job, type JobStatus } from "../../types/product-schema";
-import type { AgentName, AgentRun, ConnectedSystem, JobSummary, PlanUsage, Session, Store, UsageEvent } from "../../types/domain";
+import type { AgentName, AgentRun, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreSummary, UsageEvent } from "../../types/domain";
 import { ApiError, type ChangeTarget, type KeyFields, type NewJobInput, type StoreAgentApi } from "../types";
-import { buildSampleJobs, emptyFacts, newStore, SAMPLE_ACCOUNTS, SAMPLE_INVITE, samplePlanUsage, sampleStore } from "./fixtures";
+import {
+  buildPharmacyJobs,
+  buildSampleJobs,
+  emptyFacts,
+  newStore,
+  pharmacyPlanUsage,
+  pharmacyStore,
+  SAMPLE_ACCOUNTS,
+  SAMPLE_INVITE,
+  samplePlanUsage,
+  sampleStore,
+} from "./fixtures";
 import { buildSampleImages, buildSamplePage, placeholderImage, redoSampleImage } from "./sampleContent";
 
 export interface MockOptions {
@@ -90,6 +101,11 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       store: structuredClone(sampleStore),
       jobs: new Map(buildSampleJobs().map((job) => [job.jobId, job])),
       usage: { ...samplePlanUsage },
+    },
+    "tenant-pharmacy": {
+      store: structuredClone(pharmacyStore),
+      jobs: new Map(buildPharmacyJobs().map((job) => [job.jobId, job])),
+      usage: { ...pharmacyPlanUsage },
     },
     "tenant-new": {
       store: structuredClone(newStore),
@@ -369,6 +385,21 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
     },
 
     operator: {
+      async listStores() {
+        await wait();
+        requireOperator();
+        return Object.values(tenants).map(
+          (owner): StoreSummary => ({
+            tenantId: owner.store.tenantId,
+            name: owner.store.name || "Unnamed store",
+            setupComplete: owner.store.setupComplete,
+            setupHelpRequested: owner.store.setupHelpRequested,
+            connections: { ...owner.store.connections },
+            plan: { ...owner.usage },
+          }),
+        );
+      },
+
       async listJobs() {
         await wait();
         requireOperator();
