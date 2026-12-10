@@ -4,7 +4,7 @@
 // without a database. The same contract tests run against both.
 
 import type { AgentRun, ConnectedSystem, ConnectionState, Role, UsageEvent } from "../../../shared/domain";
-import type { Job, ProductImage, SourcePhoto } from "../../../shared/product-schema";
+import type { Job, JobStatus, ProductImage, SourcePhoto } from "../../../shared/product-schema";
 
 // ---------- Records ----------
 
@@ -167,6 +167,8 @@ export interface DataStore {
     /** Newest change first. */
     listByTenant(tenantId: string): Promise<JobRecord[]>;
     listAll(): Promise<JobRecord[]>;
+    /** Every job, in any store, that is in one of these statuses. For the worker's safety sweep. */
+    listByStatus(statuses: JobStatus[]): Promise<JobRecord[]>;
     /**
      * Writes the whole job, but only if nobody else has saved it since it was
      * read: `job.rev` must still be the stored number. On success the stored
@@ -182,6 +184,7 @@ export interface DataStore {
   };
   runs: {
     insert(run: AgentRun): Promise<void>;
+    /** Closes a run that is still running. A run already closed (for example as interrupted) is left as it is. */
     finish(runId: string, result: { status: "succeeded" | "failed"; finishedAt: string; error: string | null }): Promise<void>;
     /** Marks every unfinished run of a job as failed. Used when a worker died half-way. */
     failRunning(jobId: string, finishedAt: string, error: string): Promise<number>;

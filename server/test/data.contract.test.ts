@@ -163,6 +163,11 @@ describe.each(stores)("data store: $name", ({ open }) => {
     expect(await store.jobs.save({ ...now, tenantId: "t2" })).toBe(false);
   });
 
+  it("finds the products that are in given statuses, across stores", async () => {
+    expect((await store.jobs.listByStatus(["extracting", "uploaded"])).map((item) => item.jobId).sort()).toEqual(["j1", "j2"]);
+    expect(await store.jobs.listByStatus(["live"])).toEqual([]);
+  });
+
   it("counts the products a store started since a date", async () => {
     await store.jobs.insert(job("j3", "t1", iso(-40 * 86_400_000)));
     expect(await store.jobs.countCreatedSince("t1", iso(-86_400_000))).toBe(1);
@@ -176,6 +181,8 @@ describe.each(stores)("data store: $name", ({ open }) => {
     await store.runs.insert(run("r3", "j2", "t2", iso(3000)));
     await store.runs.finish("r1", { status: "succeeded", finishedAt: iso(1500), error: null });
     expect(await store.runs.failRunning("j1", iso(9000), "The worker stopped.")).toBe(1);
+    // A worker that reports back late does not reopen or rewrite a run that was already closed.
+    await store.runs.finish("r2", { status: "succeeded", finishedAt: iso(9500), error: null });
     const mine = await store.runs.listByTenant("t1");
     expect(mine.map((item) => [item.runId, item.status])).toEqual([
       ["r2", "failed"],

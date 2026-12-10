@@ -7,14 +7,7 @@ export const APP_NAME = "Store Agent";
  */
 export const USING_MOCK_API = true;
 
-/** What a client may upload for one product. */
-export const UPLOAD_LIMITS = {
-  productFileTypes: [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt"],
-  productFileMaxMb: 20,
-  photoTypes: ["image/jpeg", "image/png", "image/webp"],
-  photoMaxMb: 10,
-  maxPhotos: 12,
-};
+export { UPLOAD_LIMITS } from "../../shared/limits";
 
 /**
  * How many times a client may ask for a redo of the page, and of the images,

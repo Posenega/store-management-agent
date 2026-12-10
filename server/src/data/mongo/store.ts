@@ -87,6 +87,7 @@ const jobSchema = new Schema(
 );
 jobSchema.index({ tenantId: 1, updatedAt: -1 });
 jobSchema.index({ tenantId: 1, createdAt: 1 });
+jobSchema.index({ status: 1 });
 
 const assetSchema = new Schema(
   {
@@ -260,6 +261,9 @@ export async function connectMongoStore(uri: string): Promise<DataStore> {
       async listAll() {
         return (await Job.find().sort({ updatedAt: -1 }).lean()).map((doc) => fromDoc<JobRecord>(doc, "jobId")!);
       },
+      async listByStatus(statuses) {
+        return (await Job.find({ status: { $in: statuses } }).lean()).map((doc) => fromDoc<JobRecord>(doc, "jobId")!);
+      },
       async save(job) {
         const next = { ...toDoc(job, "jobId"), rev: job.rev + 1 };
         const result = await Job.replaceOne({ _id: job.jobId, tenantId: job.tenantId, rev: job.rev }, next);
@@ -280,7 +284,7 @@ export async function connectMongoStore(uri: string): Promise<DataStore> {
     runs: {
       insert: (run) => insert(Run, toDoc(run, "runId"), "This run"),
       async finish(runId, result) {
-        await Run.updateOne({ _id: runId }, { $set: result });
+        await Run.updateOne({ _id: runId, status: "running" }, { $set: result });
       },
       async failRunning(jobId, finishedAt, error) {
         const result = await Run.updateMany({ jobId, status: "running" }, { $set: { status: "failed", finishedAt, error } });

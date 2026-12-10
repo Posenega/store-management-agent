@@ -93,6 +93,9 @@ export function createMemoryStore(): DataStore {
       async listAll() {
         return newestFirst([...jobs.values()], (job) => job.updatedAt).map(copy);
       },
+      async listByStatus(statuses) {
+        return [...jobs.values()].filter((job) => statuses.includes(job.status)).map(copy);
+      },
       async save(job) {
         const stored = jobs.get(job.jobId);
         if (!stored || stored.tenantId !== job.tenantId || stored.rev !== job.rev) return false;
@@ -120,7 +123,7 @@ export function createMemoryStore(): DataStore {
       },
       async finish(runId, result) {
         const run = runs.get(runId);
-        if (run) Object.assign(run, result);
+        if (run && run.status === "running") Object.assign(run, result);
       },
       async failRunning(jobId, finishedAt, error) {
         let changed = 0;

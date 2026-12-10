@@ -19,6 +19,9 @@ const schema = z.object({
   STORAGE_DIR: z.string().default("./.data/files"),
   SIMULATED_STEP_MS: z.coerce.number().int().min(0).default(4000),
   ALLOW_PRIVATE_HOSTS: flag,
+  SIMULATE_CONNECTIONS: flag,
+  DEMO_ACCOUNTS: flag,
+  WORKERS: z.coerce.number().int().min(0).max(16).default(2),
 });
 
 export interface Config {
@@ -34,6 +37,12 @@ export interface Config {
   storageDir: string;
   simulatedStepMs: number;
   allowPrivateHosts: boolean;
+  /** A developer's machine only: connection tests pass without contacting any store. */
+  simulateConnections: boolean;
+  /** A developer's machine only: creates sample accounts with a known password at start. */
+  demoAccounts: boolean;
+  /** How many jobs this process moves forward at once. Zero means it only serves the API. */
+  workers: number;
   /** Things the person starting the server should read. */
   warnings: string[];
 }
@@ -58,6 +67,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     warnings.push("CREDENTIALS_KEY is not set. Using a fixed development key: stored connection details are not protected.");
   }
 
+  if (parsed.SIMULATE_CONNECTIONS && production) throw new Error("SIMULATE_CONNECTIONS must not be on in production: it would mark stores as connected without checking them.");
+  if (parsed.DEMO_ACCOUNTS && production) throw new Error("DEMO_ACCOUNTS must not be on in production: it creates accounts with a known password.");
+  if (parsed.SIMULATE_CONNECTIONS) warnings.push("SIMULATE_CONNECTIONS is on. Connection tests pass without contacting any store.");
   if (parsed.ALLOW_PRIVATE_HOSTS && production) warnings.push("ALLOW_PRIVATE_HOSTS is on in production. Connection tests can reach this server's own network.");
 
   return {
@@ -71,6 +83,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     storageDir: parsed.STORAGE_DIR,
     simulatedStepMs: parsed.SIMULATED_STEP_MS,
     allowPrivateHosts: parsed.ALLOW_PRIVATE_HOSTS,
+    simulateConnections: parsed.SIMULATE_CONNECTIONS,
+    demoAccounts: parsed.DEMO_ACCOUNTS,
+    workers: parsed.WORKERS,
     warnings,
   };
 }
