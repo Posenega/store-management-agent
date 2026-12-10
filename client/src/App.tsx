@@ -1,37 +1,38 @@
 import { BrowserRouter, Route, Routes } from "react-router";
+import { AuthProvider, RequireAuth } from "./auth/AuthContext";
 import { AppShell } from "./components/layout/AppShell";
-import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { ActivityPage } from "./pages/ActivityPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
+import { PlanPage } from "./pages/PlanPage";
+import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SetupPage } from "./pages/SetupPage";
+import { SignInPage } from "./pages/SignInPage";
+import { UploadPage } from "./pages/UploadPage";
+import { WaitingPage } from "./pages/WaitingPage";
 
 export function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<ProductsPage />} />
-          <Route
-            path="upload"
-            element={<ComingSoonPage title="Add a product" hint="Here you will upload a product file and photos." builtIn="Phase 2" />}
-          />
-          <Route
-            path="waiting"
-            element={<ComingSoonPage title="Waiting for you" hint="Here you will confirm product pages and images." builtIn="Phase 2" />}
-          />
-          <Route
-            path="activity"
-            element={<ComingSoonPage title="Activity" hint="Here you will see every product moving through its steps." builtIn="Phase 2" />}
-          />
-          <Route
-            path="plan"
-            element={<ComingSoonPage title="Plan and usage" hint="Here you will see how much of your monthly plan is used." builtIn="Phase 2" />}
-          />
-          <Route
-            path="settings"
-            element={<ComingSoonPage title="Settings" hint="Here you will connect Odoo and WooCommerce and set your brand details." builtIn="Phase 2" />}
-          />
-          <Route path="*" element={<ComingSoonPage title="Page not found" hint="This address does not match a screen." builtIn="no phase" />} />
-        </Route>
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="sign-in" element={<SignInPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="setup" element={<SetupPage />} />
+            <Route element={<AppShell />}>
+              <Route index element={<ProductsPage />} />
+              <Route path="upload" element={<UploadPage />} />
+              <Route path="products/:jobId" element={<ProductPage />} />
+              <Route path="waiting" element={<WaitingPage />} />
+              <Route path="activity" element={<ActivityPage />} />
+              <Route path="plan" element={<PlanPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Route>
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

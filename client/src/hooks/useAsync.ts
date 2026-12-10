@@ -15,14 +15,16 @@ export function useAsync<T>(load: () => Promise<T>): AsyncState<T> & { reload: (
 
   useEffect(() => {
     let cancelled = false;
-    setState({ status: "loading" });
+    // A reload keeps showing what is already there, so lists do not flicker.
+    setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
     load().then(
       (data) => {
         if (!cancelled) setState({ status: "ready", data });
       },
       (error: unknown) => {
         if (!cancelled) {
-          setState({ status: "error", message: error instanceof Error ? error.message : "Something went wrong." });
+          const message = error instanceof Error ? error.message : "Something went wrong.";
+          setState((previous) => (previous.status === "ready" ? previous : { status: "error", message }));
         }
       },
     );

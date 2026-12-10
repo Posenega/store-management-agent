@@ -1,19 +1,55 @@
-// Types around the product job: the store, its plan, and the agents' activity.
+// Types around the product job: the account, the store, its plan, and the agents' activity.
 
 import type { JobStatus } from "./product-schema";
+
+/** Who is signed in. Accounts are created by invitation; there is no public sign-up. */
+export interface Session {
+  email: string;
+  tenantId: string;
+}
+
+export type ConnectedSystem = "odoo" | "woocommerce";
+
+export type ConnectionState = "connected" | "not-connected" | "error";
 
 /** A client's store. One tenant in the backend. */
 export interface Store {
   tenantId: string;
   name: string;
-  /** Whether each system is connected. Credentials never reach the browser. */
-  connections: {
-    odoo: ConnectionState;
-    woocommerce: ConnectionState;
-  };
+  logoUrl: string | null;
+  /** Whether each system is connected. Credentials never come back to the browser. */
+  connections: Record<ConnectedSystem, ConnectionState>;
+  /** The client asked us to connect their systems for them. */
+  setupHelpRequested: boolean;
+  /** False until the client has finished first-run setup. */
+  setupComplete: boolean;
+  /** The shop's product categories. A client profile setting, read from the store. */
+  categories: string[];
 }
 
-export type ConnectionState = "connected" | "not-connected" | "error";
+/** What the client types to connect Odoo. Sent once, stored encrypted by the server. */
+export interface OdooConnectionInput {
+  address: string;
+  database: string;
+  apiKey: string;
+}
+
+/** What the client types to connect WooCommerce. */
+export interface WooConnectionInput {
+  address: string;
+  consumerKey: string;
+  consumerSecret: string;
+}
+
+export type ConnectionInput =
+  | { system: "odoo"; values: OdooConnectionInput }
+  | { system: "woocommerce"; values: WooConnectionInput };
+
+export interface ConnectionResult {
+  ok: boolean;
+  /** Plain-language outcome, shown to the client as it is. */
+  message: string;
+}
 
 /** The client's subscription and how much of the monthly cap is used. */
 export interface PlanUsage {

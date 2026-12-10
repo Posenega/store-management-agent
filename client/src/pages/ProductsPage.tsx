@@ -1,12 +1,10 @@
-import { useCallback, useState } from "react";
-import { api } from "../api";
-import { StatusBadge } from "../components/ui/Badge";
+import { useState } from "react";
+import { ProductCard } from "../components/product/ProductCard";
 import { ButtonLink } from "../components/ui/Button";
-import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui/States";
-import { useAsync } from "../hooks/useAsync";
-import { cx, formatDate, formatPrice } from "../lib/format";
+import { useJobs } from "../hooks/useJobs";
+import { cx } from "../lib/format";
 import { STATUS_META, type Turn } from "../lib/status";
 import type { Job } from "../types/product-schema";
 
@@ -20,7 +18,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 ];
 
 export function ProductsPage() {
-  const jobs = useAsync(useCallback(() => api.listJobs(), []));
+  const jobs = useJobs();
   const [filter, setFilter] = useState<Filter>("all");
 
   return (
@@ -36,13 +34,11 @@ export function ProductsPage() {
       {jobs.status === "ready" && jobs.data.length === 0 && (
         <EmptyState
           title="No products yet"
-          hint="Upload a product file and a few photos. We will write the page and make the images for you to confirm."
+          hint="Upload a product file and a few photos. We will write the page and prepare the images for you to confirm."
           action={<ButtonLink to="/upload">Add your first product</ButtonLink>}
         />
       )}
-      {jobs.status === "ready" && jobs.data.length > 0 && (
-        <ProductGrid jobs={jobs.data} filter={filter} onFilter={setFilter} />
-      )}
+      {jobs.status === "ready" && jobs.data.length > 0 && <ProductGrid jobs={jobs.data} filter={filter} onFilter={setFilter} />}
     </>
   );
 }
@@ -82,39 +78,5 @@ function ProductGrid({ jobs, filter, onFilter }: { jobs: Job[]; filter: Filter; 
         </ul>
       )}
     </>
-  );
-}
-
-function ProductCard({ job }: { job: Job }) {
-  const { identity } = job;
-  const name = identity.name || "Unnamed product";
-  const initials = name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("");
-
-  return (
-    <Card className="flex h-full flex-col overflow-hidden">
-      {/* Image placeholder until real thumbnails exist in Phase 2. */}
-      <div aria-hidden="true" className="flex aspect-video items-center justify-center bg-brand-50 text-3xl font-semibold text-brand-600/60">
-        {initials}
-      </div>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="font-semibold leading-snug">{name}</h2>
-          <span className="whitespace-nowrap tabular-nums text-muted">{formatPrice(identity.price)}</span>
-        </div>
-        <p className="text-sm text-muted">
-          {identity.sku || "No SKU yet"}
-          {identity.variants.length > 0 && ` · ${identity.variants.length} variants`}
-        </p>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
-          <StatusBadge status={job.status} />
-          <span className="text-[13px] text-muted">Updated {formatDate(job.updatedAt)}</span>
-        </div>
-        <p className="text-sm text-muted">{job.failure?.reason ?? STATUS_META[job.status].hint}</p>
-      </div>
-    </Card>
   );
 }
