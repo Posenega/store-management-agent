@@ -5,7 +5,18 @@
 // and no screen has to change.
 
 import type { ImageMode, Job } from "../types/product-schema";
-import type { AgentRun, ConnectionInput, ConnectionResult, Invite, JobSummary, PlanUsage, Session, Store, UsageEvent } from "../types/domain";
+import type {
+  AgentRun,
+  ConnectionInput,
+  ConnectionResult,
+  Invite,
+  JobSummary,
+  PlanUsage,
+  Session,
+  Store,
+  StoreSummary,
+  UsageEvent,
+} from "../types/domain";
 
 export interface NewJobInput {
   productFile: File;
@@ -30,6 +41,8 @@ export type ChangeTarget = "page" | "images";
  * Screens add these up themselves, so every total comes from the same records.
  */
 export interface OperatorApi {
+  /** Every client's store, including ones still in setup. */
+  listStores(): Promise<StoreSummary[]>;
   listJobs(): Promise<JobSummary[]>;
   /** Every piece of work an agent did, newest first. */
   listRuns(): Promise<AgentRun[]>;
@@ -67,6 +80,11 @@ export interface StoreAgentApi {
   /** Answers a question raised about the client's file. A blocking answer lets the job continue. */
   answerQuestion(jobId: string, questionId: string, answer: string): Promise<Job>;
   retryJob(jobId: string): Promise<Job>;
+  /**
+   * What the agents have done, and are doing right now, on the client's own
+   * products. Pass a product to narrow it. Carries no cost information.
+   */
+  listActivity(jobId?: string): Promise<AgentRun[]>;
 
   // ----- Page confirmation -----
   updateKeyFields(jobId: string, fields: KeyFields): Promise<Job>;

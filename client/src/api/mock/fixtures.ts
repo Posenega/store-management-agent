@@ -10,6 +10,7 @@ import { buildSampleImages, buildSamplePage, placeholderImage } from "./sampleCo
  */
 export const SAMPLE_ACCOUNTS = [
   { email: "owner@sample-store.test", tenantId: "tenant-sample", role: "client", label: "A store with products" },
+  { email: "pharmacy@sample-store.test", tenantId: "tenant-pharmacy", role: "client", label: "A second store" },
   { email: "new@sample-store.test", tenantId: "tenant-new", role: "client", label: "A new store, not set up yet" },
   { email: "operator@store-agent.test", tenantId: null, role: "operator", label: "The operator (you)" },
 ] as const;
@@ -29,6 +30,24 @@ export const sampleStore: Store = {
   categories: CATEGORIES,
 };
 
+/** A second client, so the operator has more than one store to look at. */
+export const pharmacyStore: Store = {
+  tenantId: "tenant-pharmacy",
+  name: "Sample Corner Pharmacy",
+  logoUrl: null,
+  connections: { odoo: "connected", woocommerce: "connected" },
+  setupHelpRequested: false,
+  setupComplete: true,
+  categories: ["First Aid", "Personal Care", "Health Monitors", "Medicine Aids"],
+};
+
+export const pharmacyPlanUsage: PlanUsage = {
+  planName: "Growth",
+  productsPerMonth: 100,
+  productsUsed: 4,
+  periodEndsAt: "2026-12-31",
+};
+
 export const newStore: Store = {
   tenantId: "tenant-new",
   name: "",
@@ -42,7 +61,7 @@ export const newStore: Store = {
 export const samplePlanUsage: PlanUsage = {
   planName: "Starter",
   productsPerMonth: 30,
-  productsUsed: 7,
+  productsUsed: 8,
   periodEndsAt: "2026-12-31",
 };
 
@@ -65,6 +84,8 @@ export const emptyFacts = (): ProductFacts => ({
 
 interface JobSeed {
   jobId: string;
+  /** The store the job belongs to. Defaults to the first sample store. */
+  tenantId?: string;
   status: JobStatus;
   identity: Partial<ProductIdentity> & { name: string };
   facts?: Partial<ProductFacts>;
@@ -79,7 +100,7 @@ interface JobSeed {
 function makeJob(seed: JobSeed): Job {
   const job: Job = {
     jobId: seed.jobId,
-    tenantId: "tenant-sample",
+    tenantId: seed.tenantId ?? "tenant-sample",
     status: seed.status,
     identity: {
       sku: "",
@@ -188,6 +209,22 @@ export function buildSampleJobs(): Job[] {
       },
     }),
     makeJob({
+      jobId: "job-1010",
+      status: "extracting",
+      identity: { name: "Bath Step" },
+      createdAt: "2026-12-10T09:41:00Z",
+      updatedAt: "2026-12-10T09:41:00Z",
+      extra: { sourcePhotos: [{ file: "bath-step.jpg" }] },
+    }),
+    makeJob({
+      jobId: "job-1009",
+      status: "creating",
+      identity: { name: "Weekly Pill Organizer", price: 12 },
+      createdAt: "2026-12-10T09:20:00Z",
+      updatedAt: "2026-12-10T09:24:00Z",
+      extra: { sourcePhotos: [{ file: "pill-organizer.jpg" }] },
+    }),
+    makeJob({
       jobId: "job-1005",
       status: "failed",
       withContent: true,
@@ -255,6 +292,93 @@ export function buildSampleJobs(): Job[] {
         confirmations: {
           page: { by: owner, at: "2026-12-02T09:45:00Z" },
           images: { by: owner, at: "2026-12-02T10:05:00Z" },
+        },
+      },
+    }),
+  ];
+}
+
+const pharmacist = "pharmacy@sample-store.test";
+
+/** The second store's products. */
+export function buildPharmacyJobs(): Job[] {
+  const tenantId = "tenant-pharmacy";
+  return [
+    makeJob({
+      jobId: "job-2004",
+      tenantId,
+      status: "awaiting-page-confirmation",
+      withContent: true,
+      category: "First Aid",
+      identity: { name: "First Aid Kit, 60 Pieces", sku: "SCP-FAK-031", price: 19 },
+      facts: {
+        summary: { value: "A compact first aid kit in a zipped case.", source: source("first-aid-kit.pdf", 1) },
+        boxContents: [{ value: { qty: 60, item: "pieces, listed in your file" }, source: source("first-aid-kit.pdf", 2) }],
+      },
+      createdAt: "2026-12-10T07:30:00Z",
+      updatedAt: "2026-12-10T07:52:00Z",
+      extra: { sourcePhotos: [{ file: "first-aid-kit.jpg" }] },
+    }),
+    makeJob({
+      jobId: "job-2003",
+      tenantId,
+      status: "awaiting-image-confirmation",
+      withContent: true,
+      category: "Medicine Aids",
+      identity: { name: "Pill Splitter", sku: "SCP-PSP-027", price: 6 },
+      createdAt: "2026-12-09T11:10:00Z",
+      updatedAt: "2026-12-09T11:40:00Z",
+      extra: {
+        imageMode: "own",
+        sourcePhotos: [{ file: "pill-splitter-open.jpg" }, { file: "pill-splitter-closed.jpg" }],
+        confirmations: { page: { by: pharmacist, at: "2026-12-09T11:40:00Z" }, images: null },
+      },
+    }),
+    makeJob({
+      jobId: "job-2002",
+      tenantId,
+      status: "live",
+      withContent: true,
+      category: "Health Monitors",
+      identity: { name: "Digital Thermometer", sku: "SCP-DTH-018", price: 11 },
+      createdAt: "2026-12-05T09:00:00Z",
+      updatedAt: "2026-12-05T10:05:00Z",
+      extra: {
+        odooId: 233,
+        wooId: 902,
+        sourcePhotos: [{ file: "thermometer.jpg" }],
+        confirmations: {
+          page: { by: pharmacist, at: "2026-12-05T09:40:00Z" },
+          images: { by: pharmacist, at: "2026-12-05T09:58:00Z" },
+        },
+      },
+    }),
+    makeJob({
+      jobId: "job-2001",
+      tenantId,
+      status: "live",
+      withContent: true,
+      category: "Personal Care",
+      identity: {
+        name: "Hand Sanitiser Gel",
+        sku: "SCP-HSG-012",
+        price: 4,
+        productType: "variable",
+        options: [{ name: "Size", values: ["100 ml", "500 ml"] }],
+        variants: [
+          { sku: "SCP-HSG-012-100", optionValues: { Size: "100 ml" }, price: 4 },
+          { sku: "SCP-HSG-012-500", optionValues: { Size: "500 ml" }, price: 9 },
+        ],
+      },
+      createdAt: "2026-12-04T14:00:00Z",
+      updatedAt: "2026-12-04T15:10:00Z",
+      extra: {
+        odooId: 229,
+        wooId: 897,
+        sourcePhotos: [{ file: "sanitiser.jpg" }],
+        confirmations: {
+          page: { by: pharmacist, at: "2026-12-04T14:35:00Z" },
+          images: { by: pharmacist, at: "2026-12-04T15:00:00Z" },
         },
       },
     }),

@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "../api";
 import { TextField } from "../components/form/Field";
+import { AgentPanel, type Progress } from "../components/agents/AgentPanel";
 import { ImageConfirmation } from "../components/product/ImageConfirmation";
 import { JobSteps } from "../components/product/JobSteps";
 import { PageConfirmation } from "../components/product/PageConfirmation";
@@ -11,6 +12,7 @@ import { StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorState, LoadingState } from "../components/ui/States";
+import { useActivity } from "../hooks/useActivity";
 import { useAsync } from "../hooks/useAsync";
 import { useJob } from "../hooks/useJob";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -25,6 +27,7 @@ export function ProductPage() {
   const { jobId = "" } = useParams();
   const { state, setJob, reload } = useJob(jobId);
   const store = useAsync(useCallback(() => api.getStore(), []));
+  const activity = useActivity(jobId);
   usePageTitle(state.status === "ready" ? state.data.identity.name || "Unnamed product" : "Product");
 
   if (state.status === "loading") return <LoadingState label="Loading this product" />;
@@ -33,6 +36,13 @@ export function ProductPage() {
   const job = state.data;
   const meta = STATUS_META[job.status];
   const categories = store.status === "ready" ? store.data.categories : [];
+  const runs = activity.status === "ready" ? activity.data : [];
+  const progress: Progress = {
+    status: job.status,
+    pageConfirmed: job.confirmations.page !== null,
+    imagesConfirmed: job.confirmations.images !== null,
+  };
+  const working = meta.turn === "system";
 
   return (
     <>
@@ -53,9 +63,20 @@ export function ProductPage() {
 
       <JobSteps job={job} />
 
+      {/* While we work, the agents are the main thing on the screen. When it is the client's turn, they fold away. */}
+      {working ? (
+        <AgentPanel progress={progress} runs={runs} />
+      ) : (
+        <details className="group rounded-card border border-line bg-surface">
+          <summary className="cursor-pointer px-5 py-3 font-medium text-brand-700">See the agents' work on this product</summary>
+          <div className="px-1 pb-1">
+            <AgentPanel progress={progress} runs={runs} />
+          </div>
+        </details>
+      )}
+
       {/* Keyed by status so each step starts with a clean form. */}
       <div key={job.status} className="flex flex-col gap-6">
-        {meta.turn === "system" && <Working job={job} />}
         {job.status === "needs-answer" && <BlockingQuestion job={job} onJob={setJob} />}
         {job.status === "awaiting-page-confirmation" && job.page && <PageConfirmation job={job} categories={categories} onJob={setJob} />}
         {job.status === "awaiting-image-confirmation" && <ImageConfirmation job={job} onJob={setJob} />}
@@ -63,18 +84,6 @@ export function ProductPage() {
         {job.status === "live" && <Live job={job} />}
       </div>
     </>
-  );
-}
-
-function Working({ job }: { job: Job }) {
-  return (
-    <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-      <span aria-hidden="true" className="size-6 animate-spin rounded-full border-2 border-line-strong border-t-brand-600" />
-      <p role="status" className="text-lg font-semibold">
-        {STATUS_META[job.status].label}
-      </p>
-      <p className="max-w-[48ch] text-muted">{STATUS_META[job.status].hint} This screen moves on by itself, and you can leave and come back.</p>
-    </Card>
   );
 }
 

@@ -5,6 +5,7 @@ import { createMockApi } from "./mockApi";
 const OWNER = "owner@sample-store.test";
 const NEW_CLIENT = "new@sample-store.test";
 const OPERATOR = "operator@store-agent.test";
+const PHARMACY = "pharmacy@sample-store.test";
 const STEP = 100;
 
 /** A signed-in mock whose jobs only move when a test advances the clock. */
@@ -34,8 +35,16 @@ describe("account", () => {
   });
 
   it("keeps each store's products separate", async () => {
-    expect((await fresh(OWNER).listJobs()).length).toBeGreaterThan(0);
+    const first = await fresh(OWNER).listJobs();
+    const second = await fresh(PHARMACY).listJobs();
+    expect(first.length).toBeGreaterThan(0);
+    expect(second.length).toBeGreaterThan(0);
+    expect(first.every((job) => job.tenantId === "tenant-sample")).toBe(true);
+    expect(second.every((job) => job.tenantId === "tenant-pharmacy")).toBe(true);
     expect(await fresh(NEW_CLIENT).listJobs()).toEqual([]);
+    // One store cannot open, or act on, another store's product.
+    await expect(fresh(PHARMACY).getJob(first[0].jobId)).rejects.toMatchObject({ code: "not-found" });
+    await expect(fresh(PHARMACY).confirmPage("job-1007")).rejects.toMatchObject({ code: "not-found" });
   });
 });
 
@@ -55,6 +64,17 @@ describe("operator", () => {
   it("is closed to clients, and the operator has no store of their own", async () => {
     await expect(fresh(OWNER).operator.listRuns()).rejects.toMatchObject({ code: "not-allowed" });
     await expect(fresh(OPERATOR).listJobs()).rejects.toMatchObject({ code: "not-allowed" });
+  });
+
+  it("sees every store, including one still in setup, and products from more than one store", async () => {
+    const api = fresh(OPERATOR);
+    const stores = await api.operator.listStores();
+    expect(stores.map((store) => store.tenantId).sort()).toEqual(["tenant-new", "tenant-pharmacy", "tenant-sample"]);
+    expect(stores.find((store) => store.tenantId === "tenant-new")?.setupComplete).toBe(false);
+    const tenantsWithJobs = new Set((await api.operator.listJobs()).map((job) => job.tenantId));
+    expect(tenantsWithJobs.size).toBe(2);
+    const tenantsWithSpend = new Set((await api.operator.listUsageEvents()).map((event) => event.tenantId));
+    expect(tenantsWithSpend.size).toBe(2);
   });
 
   it("reports costs that are exactly the sum of the usage events", async () => {
@@ -199,6 +219,55 @@ describe("job rules", () => {
     const job = await api.retryJob("job-1005");
     expect(job.status).toBe("publishing");
     expect(job.failure).toBeNull();
+  });
+});
+
+describe("live activity", () => {
+  it("shows which agent is working on a product at each step, without any cost", async () => {
+    const api = fresh();
+    const job = await api.createJob({ productFile: productFile(), photos: [photo()], imageMode: "generate" });
+    const working = async () => (await api.listActivity(job.jobId)).filter((run) => run.status === "running").map((run) => run.agent).sort();
+
+    expect(await working()).toEqual([]);
+    await steps(1);
+    expect(await working()).toEqual(["intake"]);
+    await steps(1);
+    // The page is written first, then the images are prepared.
+    expect(await working()).toEqual(["content"]);
+    await vi.advanceTimersByTimeAsync(STEP * 0.6);
+    expect(await working()).toEqual(["image"]);
+    await vi.advanceTimersByTimeAsync(STEP * 0.4);
+    expect(await working()).toEqual(["qa"]);
+    await steps(1);
+    expect(await working()).toEqual([]);
+
+    const done = await api.listActivity(job.jobId);
+    expect(done.map((run) => run.agent).sort()).toEqual(["content", "image", "intake", "qa"]);
+    expect(done.every((run) => run.status === "succeeded" && run.finishedAt !== null)).toBe(true);
+    expect(done.every((run) => !("costUsd" in run))).toBe(true);
+  });
+
+  it("only the page writer works when the client asks for a rewrite", async () => {
+    const api = fresh();
+    await api.requestChanges("job-1007", "page", "Shorter.");
+    const running = (await api.listActivity("job-1007")).filter((run) => run.status === "running").map((run) => run.agent);
+    expect(running).toEqual(["content"]);
+  });
+
+  it("adds the product to Odoo before publishing it to the website", async () => {
+    const api = fresh();
+    await api.confirmPage("job-1007");
+    await api.confirmImages("job-1007");
+    const running = async () => (await api.listActivity("job-1007")).filter((run) => run.status === "running").map((run) => run.agent);
+    expect(await running()).toEqual(["catalog"]);
+    await vi.advanceTimersByTimeAsync(STEP * 0.6);
+    expect(await running()).toEqual(["publisher"]);
+  });
+
+  it("covers all of a client's products, and never another store's", async () => {
+    const all = await fresh(OWNER).listActivity();
+    expect(new Set(all.map((run) => run.tenantId))).toEqual(new Set(["tenant-sample"]));
+    await expect(fresh(PHARMACY).listActivity("job-1007")).rejects.toMatchObject({ code: "not-found" });
   });
 });
 

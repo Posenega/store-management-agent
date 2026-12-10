@@ -112,3 +112,14 @@ export interface JobSummary {
   costUsd: number;
   updatedAt: string;
 }
+
+/** One client's store as the operator sees it. Costs are added up from usage events, not stored here. */
+export interface StoreSummary {
+  tenantId: string;
+  name: string;
+  setupComplete: boolean;
+  /** The client asked for their systems to be connected for them. An open task for the operator. */
+  setupHelpRequested: boolean;
+  connections: Record<ConnectedSystem, ConnectionState>;
+  plan: PlanUsage;
+}
