@@ -17,7 +17,8 @@ export function ActivityPage() {
 
   // A live product has passed every step, so it is listed under the last one.
   const groups = CLIENT_STEPS.map((label, index) => ({
-    label,
+    // The last group also holds products that are publishing, or that failed while publishing.
+    label: index === CLIENT_STEPS.length - 1 ? "Publishing and live" : label,
     jobs: jobs.status === "ready" ? jobs.data.filter((job) => Math.min(currentStep(job), CLIENT_STEPS.length - 1) === index) : [],
   })).filter((group) => group.jobs.length > 0);
 
