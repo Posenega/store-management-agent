@@ -1,0 +1,257 @@
+// The rules every data store must keep. They run against the in-memory store
+// always, and against MongoDB too when MONGODB_URI is set:
+//
+//   MONGODB_URI=mongodb://127.0.0.1:27017/store-agent-test npm run test:mongo
+//
+// The MongoDB run uses a database of its own and empties it first.
+
+import mongoose from "mongoose";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { emptyFacts } from "../src/jobs/blank";
+import { createMemoryStore } from "../src/data/memory";
+import { connectMongoStore } from "../src/data/mongo/store";
+import { DuplicateError, emptyConnection, type DataStore, type JobRecord, type TaskRecord, type TenantRecord } from "../src/data/types";
+import type { AgentRun, UsageEvent } from "../../shared/domain";
+
+const MONGO = process.env.MONGODB_URI;
+
+const stores: { name: string; open: () => Promise<DataStore> }[] = [{ name: "memory", open: async () => createMemoryStore() }];
+if (MONGO) {
+  stores.push({
+    name: "mongodb",
+    open: async () => {
+      const uri = MONGO.replace(/\/([^/?]+)(\?|$)/, "/$1-contract$2");
+      const wipe = await mongoose.createConnection(uri).asPromise();
+      await wipe.dropDatabase();
+      await wipe.close();
+      return connectMongoStore(uri);
+    },
+  });
+}
+
+const iso = (offsetMs = 0) => new Date(Date.UTC(2026, 11, 10, 12, 0, 0) + offsetMs).toISOString();
+
+const tenant = (id: string, at = iso()): TenantRecord => ({
+  id,
+  name: `Store ${id}`,
+  logoAssetId: null,
+  connections: { odoo: emptyConnection(), woocommerce: emptyConnection() },
+  setupHelp: null,
+  setupComplete: false,
+  categories: ["One", "Two"],
+  plan: { name: "Starter", productsPerMonth: 30 },
+  createdAt: at,
+});
+
+const job = (jobId: string, tenantId: string, at = iso()): JobRecord => ({
+  jobId,
+  tenantId,
+  status: "uploaded",
+  rev: 0,
+  identity: { name: "Bed Rail", sku: "", price: null, productType: "simple", options: [], variants: [] },
+  facts: emptyFacts(),
+  questionsForClient: [],
+  page: null,
+  imageMode: "generate",
+  sourcePhotos: [{ file: "a.jpg", assetId: "asset-1" }],
+  images: [],
+  redoCounts: { page: 0, images: 0 },
+  odooId: null,
+  wooId: null,
+  confirmations: { page: null, images: null },
+  failure: null,
+  productFileAssetId: "asset-0",
+  pendingRedo: null,
+  qaRounds: 0,
+  createdAt: at,
+  updatedAt: at,
+});
+
+const run = (runId: string, jobId: string, tenantId: string, startedAt: string): AgentRun => ({
+  runId,
+  jobId,
+  tenantId,
+  agent: "intake",
+  status: "running",
+  during: "extracting",
+  startedAt,
+  finishedAt: null,
+  attempt: 1,
+  error: null,
+});
+
+const task = (id: string, jobId: string, runAfter: string): TaskRecord => ({
+  id,
+  jobId,
+  tenantId: "t1",
+  status: "queued",
+  attempts: 0,
+  runAfter,
+  lockedBy: null,
+  lockedUntil: null,
+  lastError: null,
+  createdAt: runAfter,
+});
+
+describe.each(stores)("data store: $name", ({ open }) => {
+  let store: DataStore;
+  beforeAll(async () => {
+    store = await open();
+  });
+  afterAll(async () => {
+    await store.close();
+  });
+
+  it("keeps a store's record and changes only the fields it is given", async () => {
+    await store.tenants.insert(tenant("t1"));
+    await store.tenants.insert(tenant("t2", iso(1000)));
+    const changed = await store.tenants.update("t1", { name: "Renamed", setupComplete: true });
+    expect(changed).toMatchObject({ id: "t1", name: "Renamed", setupComplete: true, categories: ["One", "Two"] });
+    // An empty value is kept as it is, not dropped.
+    expect((await store.tenants.get("t1"))?.connections.odoo).toEqual(emptyConnection());
+    expect((await store.tenants.list()).map((item) => item.id)).toEqual(["t1", "t2"]);
+    expect(await store.tenants.get("nobody")).toBeNull();
+    expect(await store.tenants.update("nobody", { name: "x" })).toBeNull();
+  });
+
+  it("allows one account per email", async () => {
+    const user = { id: "u1", email: "owner@example.test", passwordHash: "hash", role: "client" as const, tenantId: "t1", createdAt: iso() };
+    await store.users.insert(user);
+    await expect(store.users.insert({ ...user, id: "u2" })).rejects.toBeInstanceOf(DuplicateError);
+    expect(await store.users.getByEmail("owner@example.test")).toEqual(user);
+    expect(await store.users.get("u1")).toEqual(user);
+    expect(await store.users.getByEmail("other@example.test")).toBeNull();
+    expect(await store.users.count()).toBe(1);
+  });
+
+  it("lets an invitation be used exactly once", async () => {
+    await store.invites.insert({ id: "i1", tokenHash: "hash-1", email: "new@example.test", tenantId: "t2", expiresAt: iso(1e9), usedAt: null, createdAt: iso() });
+    expect((await store.invites.getByTokenHash("hash-1"))?.email).toBe("new@example.test");
+    const results = await Promise.all([store.invites.markUsed("i1", iso()), store.invites.markUsed("i1", iso())]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect((await store.invites.getByTokenHash("hash-1"))?.usedAt).toBe(iso());
+  });
+
+  it("only gives a product to the store that owns it", async () => {
+    await store.jobs.insert(job("j1", "t1"));
+    await store.jobs.insert(job("j2", "t2", iso(5000)));
+    expect((await store.jobs.get("t1", "j1"))?.jobId).toBe("j1");
+    expect(await store.jobs.get("t2", "j1")).toBeNull();
+    expect((await store.jobs.listByTenant("t1")).map((item) => item.jobId)).toEqual(["j1"]);
+    expect((await store.jobs.listAll()).map((item) => item.jobId)).toEqual(["j2", "j1"]);
+    expect((await store.jobs.getAny("j2"))?.tenantId).toBe("t2");
+  });
+
+  it("returns a product exactly as it was saved, empty values included", async () => {
+    const saved = await store.jobs.get("t1", "j1");
+    expect(saved).toEqual(job("j1", "t1"));
+  });
+
+  it("refuses a save made from an out-of-date copy", async () => {
+    const first = (await store.jobs.get("t1", "j1"))!;
+    const second = (await store.jobs.get("t1", "j1"))!;
+    first.status = "extracting";
+    first.identity.name = "Bed Rail, Adjustable";
+    first.updatedAt = iso(60_000);
+    expect(await store.jobs.save(first)).toBe(true);
+    expect(first.rev).toBe(1);
+    second.status = "failed";
+    expect(await store.jobs.save(second)).toBe(false);
+    const now = (await store.jobs.get("t1", "j1"))!;
+    expect(now).toMatchObject({ status: "extracting", rev: 1, identity: { name: "Bed Rail, Adjustable" } });
+    // A save under the wrong store changes nothing either.
+    expect(await store.jobs.save({ ...now, tenantId: "t2" })).toBe(false);
+  });
+
+  it("counts the products a store started since a date", async () => {
+    await store.jobs.insert(job("j3", "t1", iso(-40 * 86_400_000)));
+    expect(await store.jobs.countCreatedSince("t1", iso(-86_400_000))).toBe(1);
+    expect(await store.jobs.countCreatedSince("t1", iso(-50 * 86_400_000))).toBe(2);
+    expect(await store.jobs.countCreatedSince("t2", iso(-86_400_000))).toBe(1);
+  });
+
+  it("records runs, finishes them, and closes the ones a dead worker left open", async () => {
+    await store.runs.insert(run("r1", "j1", "t1", iso(1000)));
+    await store.runs.insert(run("r2", "j1", "t1", iso(2000)));
+    await store.runs.insert(run("r3", "j2", "t2", iso(3000)));
+    await store.runs.finish("r1", { status: "succeeded", finishedAt: iso(1500), error: null });
+    expect(await store.runs.failRunning("j1", iso(9000), "The worker stopped.")).toBe(1);
+    const mine = await store.runs.listByTenant("t1");
+    expect(mine.map((item) => [item.runId, item.status])).toEqual([
+      ["r2", "failed"],
+      ["r1", "succeeded"],
+    ]);
+    expect(mine[0]).toMatchObject({ finishedAt: iso(9000), error: "The worker stopped." });
+    expect((await store.runs.listByTenant("t1", "j2")).length).toBe(0);
+    expect((await store.runs.listByJob("j2")).map((item) => item.runId)).toEqual(["r3"]);
+    expect((await store.runs.listAll()).map((item) => item.runId)).toEqual(["r3", "r2", "r1"]);
+  });
+
+  it("keeps usage events by store", async () => {
+    const event = (eventId: string, tenantId: string, costUsd: number): UsageEvent => ({ eventId, jobId: "j1", tenantId, runId: "r1", agent: "intake", provider: "Simulated model", kind: "model", costUsd, at: iso() });
+    await store.events.insertMany([event("e1", "t1", 0.04), event("e2", "t1", 0.09), event("e3", "t2", 0.05)]);
+    await store.events.insertMany([]);
+    expect((await store.events.listByTenant("t1")).map((item) => item.costUsd)).toEqual([0.04, 0.09]);
+    expect((await store.events.listAll()).length).toBe(3);
+  });
+
+  it("keeps each decision a client made", async () => {
+    await store.approvals.insert({ id: "a1", jobId: "j1", tenantId: "t1", target: "page", decision: "changes-requested", note: "Shorter.", imageFile: null, by: "owner@example.test", at: iso() });
+    await store.approvals.insert({ id: "a2", jobId: "j1", tenantId: "t1", target: "page", decision: "confirmed", note: null, imageFile: null, by: "owner@example.test", at: iso(1000) });
+    expect((await store.approvals.listByJob("t1", "j1")).map((item) => item.decision)).toEqual(["changes-requested", "confirmed"]);
+    expect(await store.approvals.listByJob("t2", "j1")).toEqual([]);
+  });
+
+  it("stores a file's details", async () => {
+    const asset = { id: "asset-0", tenantId: "t1", jobId: "j1", kind: "product-file" as const, filename: "bed-rail.pdf", contentType: "application/pdf", size: 1200, sha256: "abc", storageKey: "t1/asset-0", createdAt: iso() };
+    await store.assets.insert(asset);
+    expect(await store.assets.get("asset-0")).toEqual(asset);
+    expect(await store.assets.get("missing")).toBeNull();
+  });
+
+  describe("the work queue", () => {
+    it("hands out a task only when it is due, oldest first, and to one worker", async () => {
+      await store.tasks.enqueue(task("k2", "j2", iso(2000)));
+      await store.tasks.enqueue(task("k1", "j1", iso(1000)));
+      await store.tasks.enqueue(task("k3", "j3", iso(60_000)));
+      expect(await store.tasks.claim("w1", iso(0), 30_000)).toBeNull();
+      expect(await store.tasks.hasOpen("j1")).toBe(true);
+
+      const claims = await Promise.all([store.tasks.claim("w1", iso(5000), 30_000), store.tasks.claim("w2", iso(5000), 30_000), store.tasks.claim("w3", iso(5000), 30_000)]);
+      const got = claims.filter((item): item is TaskRecord => item !== null);
+      expect(got.map((item) => item.id).sort()).toEqual(["k1", "k2"]);
+      expect(new Set(got.map((item) => item.lockedBy)).size).toBe(2);
+      expect(got[0]).toMatchObject({ status: "running", attempts: 1, lockedUntil: iso(35_000) });
+    });
+
+    it("lets only the worker holding a task finish, extend or return it", async () => {
+      const k1 = (await store.tasks.get("k1"))!;
+      const holder = k1.lockedBy!;
+      const other = holder === "w1" ? "w2" : "w1";
+      expect(await store.tasks.renew("k1", other, iso(90_000))).toBe(false);
+      expect(await store.tasks.renew("k1", holder, iso(90_000))).toBe(true);
+      await store.tasks.complete("k1", other);
+      expect((await store.tasks.get("k1"))?.status).toBe("running");
+      await store.tasks.complete("k1", holder);
+      expect(await store.tasks.get("k1")).toMatchObject({ status: "done", lockedBy: null, lockedUntil: null });
+      expect(await store.tasks.hasOpen("j1")).toBe(false);
+    });
+
+    it("takes over a task whose worker stopped answering", async () => {
+      // k2 was held until 12:00:35. Nobody finished it.
+      expect(await store.tasks.claim("w9", iso(20_000), 30_000)).toBeNull();
+      const taken = await store.tasks.claim("w9", iso(40_000), 30_000);
+      expect(taken).toMatchObject({ id: "k2", lockedBy: "w9", attempts: 2 });
+    });
+
+    it("puts a task back for later, or marks it failed for good", async () => {
+      await store.tasks.release("k2", "w9", iso(120_000), "The image tool timed out.");
+      expect(await store.tasks.get("k2")).toMatchObject({ status: "queued", runAfter: iso(120_000), lastError: "The image tool timed out.", lockedBy: null });
+      expect(await store.tasks.claim("w1", iso(100_000), 30_000)).toMatchObject({ id: "k3" });
+      await store.tasks.fail("k3", "w1", "Gave up.");
+      expect(await store.tasks.get("k3")).toMatchObject({ status: "failed", lastError: "Gave up." });
+      expect(await store.tasks.hasOpen("j3")).toBe(false);
+      expect(await store.tasks.claim("w1", iso(130_000), 30_000)).toMatchObject({ id: "k2", attempts: 3 });
+    });
+  });
+});
