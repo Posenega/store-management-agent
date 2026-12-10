@@ -172,4 +172,5 @@ AA) at desktop and phone width, with keyboard checks for the skip link, focus
 on moving between screens, and dialogs. It has not been tested with a real
 screen reader.
 
-Still open in Phase 2: a walkthrough with a real product file.
+Deferred: the walkthrough with a real product file. The app does not read
+uploaded files yet, so it waits until the Intake agent does (Phase 4).
