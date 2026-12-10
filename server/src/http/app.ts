@@ -342,7 +342,10 @@ export function createApp(ctx: Context): express.Express {
       "X-Content-Type-Options": "nosniff",
     });
     // If the file breaks off half-way, the response ends there; the server carries on.
-    await pipeline(await ctx.files.read(asset.storageKey), res).catch((error) => ctx.logger.warn({ err: error, assetId: asset.id }, "A file could not be sent in full."));
+    await pipeline(await ctx.files.read(asset.storageKey), res).catch((error: NodeJS.ErrnoException) => {
+      // A browser that stops loading a picture (the person moved on) is not a problem worth a log line.
+      if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") ctx.logger.warn({ err: error, assetId: asset.id }, "A file could not be sent in full.");
+    });
   });
 
   api.use((_req, _res, next) => next(notFound("There is nothing at this address.")));
