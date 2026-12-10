@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Every colour, font and radius used in the app comes from here,
+ * so the look can be changed in one place. Tailwind turns each token into
+ * utility classes, for example --color-brand-600 becomes bg-brand-600.
+ */
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Neutrals, slightly cool so they sit well beside the brand blue. */
+  --color-canvas: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-line: #e1e5ea;
+  --color-line-strong: #c9d0d8;
+  --color-ink: #18212b;
+  --color-muted: #5d6976;
+
+  /* Brand: used for primary actions and the current navigation item. */
+  --color-brand-50: #eef2fd;
+  --color-brand-100: #dbe4fb;
+  --color-brand-600: #2b55cc;
+  --color-brand-700: #2244a8;
+
+  /* Status tones. Kept separate from the brand so state is never confused with action. */
+  --color-work-50: #e8f1fb;
+  --color-work-700: #1f5c99;
+  --color-wait-50: #fdf3e1;
+  --color-wait-700: #8a5300;
+  --color-ok-50: #e6f4ed;
+  --color-ok-700: #17714a;
+  --color-bad-50: #fdeceb;
+  --color-bad-700: #a3302a;
+
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}

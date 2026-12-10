@@ -1,0 +1,13 @@
+{
+  "name": "store-management-agent",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Clients upload a product file and photos; agents take it through Odoo, the WooCommerce product page and images.",
+  "scripts": {
+    "setup": "npm --prefix client install",
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "typecheck": "npm --prefix client run typecheck",
+    "test": "npm --prefix client run test"
+  }
+}
