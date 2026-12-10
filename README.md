@@ -25,6 +25,25 @@ npm test            # runs the tests
 npm run build       # builds the production bundle into client/dist
 ```
 
+## Try the flow
+
+The app opens on a sign-in page. While it runs on sample data, that page offers
+three sample accounts and a sample invitation:
+
+- **A store with products.** Products at every step: one waiting for its page
+  to be confirmed, one waiting for its images, one blocked on a question, one
+  that failed at publishing, and two that are live.
+- **A new store, not set up yet.** Goes through first-run setup: name the
+  store, connect Odoo and WooCommerce (an address containing `fail` shows a
+  refused connection), or ask for the setup to be done for you.
+- **The operator.** That is you: the agents, every product's runs, and what
+  the AI calls have cost, across all stores. Clients cannot open these screens.
+- **A sample invitation.** How a new client sets their password. The link
+  works once.
+
+A product you upload moves through the steps by itself every few seconds,
+standing in for the agents' work, until it is your turn to confirm.
+
 ## What is here
 
 ```
@@ -34,13 +53,19 @@ client/                 React app (Vite, TypeScript, Tailwind)
       types.ts          The contract between screens and data (StoreAgentApi)
       index.ts          Chooses the implementation. Today: the mock
       mock/             In-memory sample data that follows the job rules
+    auth/               Who is signed in, and guards by sign-in and by role
     components/
-      layout/           App shell: sidebar and page frame
-      ui/               Button, Badge, Card, Modal, empty/loading/error states
-    hooks/              useAsync: loading, error and data for a request
-    lib/                Status wording, formatting helpers
-    pages/              One file per screen
+      form/             Text fields, select, file drop area
+      layout/           The shared frame, the client's shell, the operator's shell
+      product/          Steps, page preview, the two confirmations, card and row
+      setup/            Connection form, store profile, "set it up for me"
+      ui/               Button, Badge, Card, Modal, Alert, empty/loading/error states
+    hooks/              Loading helpers, live refresh, page titles
+    lib/                Status wording, client steps, agent roster, formatting, safe page text
+    pages/              One file per client screen
+      operator/         Agents, runs, run detail, costs
     types/              Product schema, job states, store and usage types
+    config.ts           App name, upload limits, redo limit
     index.css           Design tokens (colours, font, radii)
 server/                 Empty until Phase 3
 ```
@@ -57,26 +82,55 @@ To connect a real backend:
 
 1. Write a new implementation of `StoreAgentApi` that calls the server.
 2. Export it as `api` in `client/src/api/index.ts` in place of the mock.
-3. Set `USING_MOCK_API` to `false`.
+3. Set `USING_MOCK_API` to `false`, and remove the sample accounts box from
+   `client/src/pages/SignInPage.tsx`.
 
-No screen needs to change.
+No other screen needs to change.
 
 ## Rules the code follows
 
-- **Job states.** A product moves through fixed statuses, listed with the
-  allowed moves in `client/src/types/product-schema.ts` (`JOB_TRANSITIONS`).
-  Both client confirmations come before anything is written to Odoo or the
-  website.
+- **Two confirmations before anything is published.** The client confirms the
+  product page, then the images. Only then is the product written to Odoo and
+  published. The allowed moves between statuses are in
+  `client/src/types/product-schema.ts` (`JOB_TRANSITIONS`).
 - **Facts are never guessed.** If the client's file does not state something,
-  the field stays empty and a question is raised.
+  the field stays empty and a question is raised. Only a missing product name
+  stops a product.
+- **The client chooses how images are made.** "Create images for me", or "Use
+  my photos as they are". Own photos still get a short confirmation: main
+  image and order.
+- **Redos are unlimited for now.** `REDO_LIMIT` in `client/src/config.ts` is
+  the one setting to change when a limit is decided.
+- **Accounts are by invitation.** There is a sign-in page and no public
+  sign-up. A new client sets a password from a one-time link.
+- **Clients and the operator see different things.** Agent names, runs and
+  costs are for the operator only.
+- **Costs are never stored twice.** A product's cost, and every total, is the
+  sum of its usage events.
 - **Plain words for clients.** Status labels and hints live in
   `client/src/lib/status.ts`. Agent names and internal terms stay out of the
   client's screens.
+- **Page text is shown safely.** Only `<strong>` and `<em>` are allowed in
+  page text; everything else is escaped (`client/src/lib/html.ts`).
 - **Design tokens.** Colours, font and radii are defined once in
   `client/src/index.css`. Components use the tokens, not raw values.
 
 ## Status
 
-Phase 1 (frontend foundation) is done: app shell, navigation, base
-components, shared types, and the mock API with tests. The Products screen is
-real; the other screens are placeholders until Phase 2.
+Phase 1 (frontend foundation) and Phase 2 (MVP screens on sample data) are
+done. Every screen runs on the mock API; nothing is connected to a real
+backend, model, Odoo or WooCommerce yet. That starts in Phase 3.
+
+Client screens: sign-in, invitation, first-run setup, products (grid, list,
+search), upload, the product screen with both confirmations, waiting list,
+activity, plan and usage, settings.
+
+Operator screens: agents, runs, run detail, costs. Every cost figure is a sum
+of the same usage events, so the breakdowns always add up to the total.
+
+Accessibility: every screen passed an automated audit (axe, WCAG 2.1 A and
+AA) at desktop and phone width, with keyboard checks for the skip link, focus
+on moving between screens, and dialogs. It has not been tested with a real
+screen reader.
+
+Still open in Phase 2: a walkthrough with a real product file.

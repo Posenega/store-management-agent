@@ -2,13 +2,41 @@
 
 import type { Job, JobStatus, ProductFacts, ProductIdentity } from "../../types/product-schema";
 import type { PlanUsage, Store } from "../../types/domain";
+import { buildSampleImages, buildSamplePage, placeholderImage } from "./sampleContent";
 
-export const TENANT_ID = "tenant-sample";
+/**
+ * Sample accounts: a store that is already running, a brand-new one that has to
+ * go through setup, and the operator who runs the service.
+ */
+export const SAMPLE_ACCOUNTS = [
+  { email: "owner@sample-store.test", tenantId: "tenant-sample", role: "client", label: "A store with products" },
+  { email: "new@sample-store.test", tenantId: "tenant-new", role: "client", label: "A new store, not set up yet" },
+  { email: "operator@store-agent.test", tenantId: null, role: "operator", label: "The operator (you)" },
+] as const;
+
+/** An unused invitation, so the invitation screen can be tried. It belongs to the new store's account. */
+export const SAMPLE_INVITE = { token: "sample-invite", email: "new@sample-store.test" } as const;
+
+const CATEGORIES = ["Bathroom Safety", "Daily Living Aids", "Mobility", "Comfort and Sleep", "Health Monitors"];
 
 export const sampleStore: Store = {
-  tenantId: TENANT_ID,
+  tenantId: "tenant-sample",
   name: "Sample Home Care Store",
+  logoUrl: null,
   connections: { odoo: "connected", woocommerce: "connected" },
+  setupHelpRequested: false,
+  setupComplete: true,
+  categories: CATEGORIES,
+};
+
+export const newStore: Store = {
+  tenantId: "tenant-new",
+  name: "",
+  logoUrl: null,
+  connections: { odoo: "not-connected", woocommerce: "not-connected" },
+  setupHelpRequested: false,
+  setupComplete: false,
+  categories: CATEGORIES,
 };
 
 export const samplePlanUsage: PlanUsage = {
@@ -18,7 +46,7 @@ export const samplePlanUsage: PlanUsage = {
   periodEndsAt: "2026-12-31",
 };
 
-const emptyFacts: ProductFacts = {
+export const emptyFacts = (): ProductFacts => ({
   summary: null,
   brand: null,
   materials: [],
@@ -33,7 +61,7 @@ const emptyFacts: ProductFacts = {
   safety: [],
   intendedUsers: [],
   specs: [],
-};
+});
 
 interface JobSeed {
   jobId: string;
@@ -43,12 +71,15 @@ interface JobSeed {
   createdAt: string;
   updatedAt: string;
   extra?: Partial<Job>;
+  /** Give the job a sample page and images, as a job past the writing step would have. */
+  withContent?: boolean;
+  category?: string;
 }
 
 function makeJob(seed: JobSeed): Job {
-  return {
+  const job: Job = {
     jobId: seed.jobId,
-    tenantId: TENANT_ID,
+    tenantId: "tenant-sample",
     status: seed.status,
     identity: {
       sku: "",
@@ -58,11 +89,13 @@ function makeJob(seed: JobSeed): Job {
       variants: [],
       ...seed.identity,
     },
-    facts: { ...emptyFacts, ...seed.facts },
+    facts: { ...emptyFacts(), ...seed.facts },
     questionsForClient: [],
     page: null,
+    imageMode: "generate",
     sourcePhotos: [],
     images: [],
+    redoCounts: { page: 0, images: 0 },
     odooId: null,
     wooId: null,
     confirmations: { page: null, images: null },
@@ -72,15 +105,27 @@ function makeJob(seed: JobSeed): Job {
     updatedAt: seed.updatedAt,
     ...seed.extra,
   };
+  job.sourcePhotos = job.sourcePhotos.map((photo) => ({ ...photo, url: photo.url ?? placeholderImage("Your photo", 205) }));
+  if (seed.withContent) {
+    job.page = buildSamplePage(job, 0, seed.category);
+    job.images = buildSampleImages(job).map((image) => ({
+      ...image,
+      status: job.confirmations.images ? "confirmed" : "generated",
+    }));
+  }
+  return job;
 }
 
 const source = (file: string, page: number) => ({ file, page });
+const owner = "owner@sample-store.test";
 
 export function buildSampleJobs(): Job[] {
   return [
     makeJob({
       jobId: "job-1007",
       status: "awaiting-page-confirmation",
+      withContent: true,
+      category: "Comfort and Sleep",
       identity: {
         name: "Memory Foam Seat Cushion",
         sku: "SHC-MSC-014",
@@ -102,15 +147,20 @@ export function buildSampleJobs(): Job[] {
       updatedAt: "2026-12-09T08:31:00Z",
       extra: {
         costUsd: 0.42,
-        sourcePhotos: [{ file: "cushion-grey.jpg", variantSku: "SHC-MSC-014-GR" }, { file: "cushion-navy.jpg", variantSku: "SHC-MSC-014-NV" }],
+        sourcePhotos: [
+          { file: "cushion-grey.jpg", variantSku: "SHC-MSC-014-GR" },
+          { file: "cushion-navy.jpg", variantSku: "SHC-MSC-014-NV" },
+        ],
         questionsForClient: [
-          { id: "q-1", field: "facts.warranty", question: "The file does not mention a warranty. Is there one?", answer: null, blocking: false },
+          { id: "q-1", field: "facts.warranty", question: "Your file does not mention a warranty. Is there one?", answer: null, blocking: false },
         ],
       },
     }),
     makeJob({
       jobId: "job-1006",
       status: "awaiting-image-confirmation",
+      withContent: true,
+      category: "Bathroom Safety",
       identity: { name: "Shower Chair with Backrest", sku: "SHC-SCB-009", price: 58 },
       facts: {
         summary: { value: "A height-adjustable shower chair with a backrest.", source: source("shower-chair.docx", 1) },
@@ -120,12 +170,8 @@ export function buildSampleJobs(): Job[] {
       updatedAt: "2026-12-09T07:05:00Z",
       extra: {
         costUsd: 0.61,
-        confirmations: { page: { by: "owner@sample-store.test", at: "2026-12-09T07:05:00Z" }, images: null },
+        confirmations: { page: { by: owner, at: "2026-12-09T07:05:00Z" }, images: null },
         sourcePhotos: [{ file: "shower-chair-front.jpg" }, { file: "shower-chair-side.jpg" }],
-        images: [
-          { file: "shower-chair-main.jpg", title: "Shower Chair with Backrest", alt: "Shower chair with backrest on a white background", kind: "main", position: 0, status: "generated", sourcePhoto: "shower-chair-front.jpg" },
-          { file: "shower-chair-in-use.jpg", title: "Shower chair in a bathroom", alt: "Shower chair standing in a walk-in shower", kind: "in-use", position: 1, status: "generated", sourcePhoto: "shower-chair-side.jpg" },
-        ],
       },
     }),
     makeJob({
@@ -137,44 +183,33 @@ export function buildSampleJobs(): Job[] {
       extra: {
         sourcePhotos: [{ file: "IMG_2041.jpg" }],
         questionsForClient: [
-          { id: "q-1", field: "identity.name", question: "The file does not give a product name. What should this product be called?", answer: null, blocking: true },
+          { id: "q-1", field: "identity.name", question: "Your file does not give a product name. What should this product be called?", answer: null, blocking: true },
         ],
       },
     }),
     makeJob({
-      jobId: "job-1009",
-      status: "creating",
-      identity: { name: "Weekly Pill Organizer", sku: "SHC-WPO-021", price: 12 },
-      createdAt: "2026-12-10T09:20:00Z",
-      updatedAt: "2026-12-10T09:24:00Z",
-      extra: { costUsd: 0.18, sourcePhotos: [{ file: "pill-organizer.jpg" }] },
-    }),
-    makeJob({
-      jobId: "job-1010",
-      status: "extracting",
-      identity: { name: "Bath Step", sku: "", price: null },
-      createdAt: "2026-12-10T09:41:00Z",
-      updatedAt: "2026-12-10T09:41:00Z",
-      extra: { sourcePhotos: [{ file: "bath-step.jpg" }] },
-    }),
-    makeJob({
       jobId: "job-1005",
       status: "failed",
+      withContent: true,
+      category: "Daily Living Aids",
       identity: { name: "Overbed Table", sku: "SHC-OBT-006", price: 89 },
       createdAt: "2026-12-07T15:10:00Z",
       updatedAt: "2026-12-07T15:42:00Z",
       extra: {
         costUsd: 0.55,
+        sourcePhotos: [{ file: "overbed-table.jpg" }],
         confirmations: {
-          page: { by: "owner@sample-store.test", at: "2026-12-07T15:30:00Z" },
-          images: { by: "owner@sample-store.test", at: "2026-12-07T15:40:00Z" },
+          page: { by: owner, at: "2026-12-07T15:30:00Z" },
+          images: { by: owner, at: "2026-12-07T15:40:00Z" },
         },
-        failure: { reason: "The store did not accept the product. Check that WooCommerce is still connected, then try again.", during: "publishing" },
+        failure: { reason: "Your store did not accept the product. Check that WooCommerce is still connected, then try again.", during: "publishing" },
       },
     }),
     makeJob({
       jobId: "job-1003",
       status: "live",
+      withContent: true,
+      category: "Mobility",
       identity: { name: "Adjustable Walking Cane", sku: "SHC-AWC-003", price: 22 },
       facts: {
         summary: { value: "A lightweight aluminium cane with ten height settings.", source: source("walking-cane.pdf", 1) },
@@ -185,15 +220,18 @@ export function buildSampleJobs(): Job[] {
         costUsd: 0.49,
         odooId: 412,
         wooId: 1873,
+        sourcePhotos: [{ file: "walking-cane.jpg" }],
         confirmations: {
-          page: { by: "owner@sample-store.test", at: "2026-12-03T10:40:00Z" },
-          images: { by: "owner@sample-store.test", at: "2026-12-03T11:02:00Z" },
+          page: { by: owner, at: "2026-12-03T10:40:00Z" },
+          images: { by: owner, at: "2026-12-03T11:02:00Z" },
         },
       },
     }),
     makeJob({
       jobId: "job-1002",
       status: "live",
+      withContent: true,
+      category: "Daily Living Aids",
       identity: {
         name: "Compression Socks",
         sku: "SHC-CSK-002",
@@ -212,9 +250,11 @@ export function buildSampleJobs(): Job[] {
         costUsd: 0.47,
         odooId: 409,
         wooId: 1866,
+        imageMode: "own",
+        sourcePhotos: [{ file: "socks-pair.jpg" }, { file: "socks-detail.jpg" }],
         confirmations: {
-          page: { by: "owner@sample-store.test", at: "2026-12-02T09:45:00Z" },
-          images: { by: "owner@sample-store.test", at: "2026-12-02T10:05:00Z" },
+          page: { by: owner, at: "2026-12-02T09:45:00Z" },
+          images: { by: owner, at: "2026-12-02T10:05:00Z" },
         },
       },
     }),

@@ -1,37 +1,62 @@
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { AuthProvider, RequireAuth, RequireRole } from "./auth/AuthContext";
 import { AppShell } from "./components/layout/AppShell";
-import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { OperatorShell } from "./components/layout/OperatorShell";
+import { ActivityPage } from "./pages/ActivityPage";
+import { InvitePage } from "./pages/InvitePage";
+import { NotFoundPage } from "./pages/NotFoundPage";
+import { AgentsPage } from "./pages/operator/AgentsPage";
+import { CostsPage } from "./pages/operator/CostsPage";
+import { RunDetailPage } from "./pages/operator/RunDetailPage";
+import { RunsPage } from "./pages/operator/RunsPage";
+import { PlanPage } from "./pages/PlanPage";
+import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SetupPage } from "./pages/SetupPage";
+import { SignInPage } from "./pages/SignInPage";
+import { UploadPage } from "./pages/UploadPage";
+import { WaitingPage } from "./pages/WaitingPage";
 
 export function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<ProductsPage />} />
-          <Route
-            path="upload"
-            element={<ComingSoonPage title="Add a product" hint="Here you will upload a product file and photos." builtIn="Phase 2" />}
-          />
-          <Route
-            path="waiting"
-            element={<ComingSoonPage title="Waiting for you" hint="Here you will confirm product pages and images." builtIn="Phase 2" />}
-          />
-          <Route
-            path="activity"
-            element={<ComingSoonPage title="Activity" hint="Here you will see every product moving through its steps." builtIn="Phase 2" />}
-          />
-          <Route
-            path="plan"
-            element={<ComingSoonPage title="Plan and usage" hint="Here you will see how much of your monthly plan is used." builtIn="Phase 2" />}
-          />
-          <Route
-            path="settings"
-            element={<ComingSoonPage title="Settings" hint="Here you will connect Odoo and WooCommerce and set your brand details." builtIn="Phase 2" />}
-          />
-          <Route path="*" element={<ComingSoonPage title="Page not found" hint="This address does not match a screen." builtIn="no phase" />} />
-        </Route>
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          {/* Open to anyone. */}
+          <Route path="sign-in" element={<SignInPage />} />
+          <Route path="invite/:token" element={<InvitePage />} />
+
+          <Route element={<RequireAuth />}>
+            {/* The operator's screens, across all stores. */}
+            <Route path="operator" element={<RequireRole role="operator" />}>
+              <Route element={<OperatorShell />}>
+                <Route index element={<Navigate to="agents" replace />} />
+                <Route path="agents" element={<AgentsPage />} />
+                <Route path="runs" element={<RunsPage />} />
+                <Route path="runs/:jobId" element={<RunDetailPage />} />
+                <Route path="costs" element={<CostsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Route>
+
+            {/* A client's screens, for their own store. */}
+            <Route element={<RequireRole role="client" />}>
+              <Route path="setup" element={<SetupPage />} />
+              <Route element={<AppShell />}>
+                <Route index element={<ProductsPage />} />
+                <Route path="upload" element={<UploadPage />} />
+                <Route path="products/:jobId" element={<ProductPage />} />
+                <Route path="waiting" element={<WaitingPage />} />
+                <Route path="activity" element={<ActivityPage />} />
+                <Route path="plan" element={<PlanPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Route>
+          </Route>
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

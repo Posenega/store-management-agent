@@ -1,14 +1,127 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../types";
 import { createMockApi } from "./mockApi";
 
-const fresh = () => createMockApi({ delayMs: 0 });
+const OWNER = "owner@sample-store.test";
+const NEW_CLIENT = "new@sample-store.test";
+const OPERATOR = "operator@store-agent.test";
+const STEP = 100;
 
-describe("mock API follows the agreed job states", () => {
+/** A signed-in mock whose jobs only move when a test advances the clock. */
+const fresh = (signedInAs = OWNER) => createMockApi({ delayMs: 0, stepMs: STEP, signedInAs });
+const steps = (count: number) => vi.advanceTimersByTimeAsync(STEP * count);
+const photo = (name = "photo.jpg") => new File(["x"], name, { type: "image/jpeg" });
+const productFile = (name = "bed-rail.pdf") => new File(["x"], name);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("account", () => {
+  it("only signs in a known account with a long enough password", async () => {
+    const api = createMockApi({ delayMs: 0 });
+    expect(await api.getSession()).toBeNull();
+    await expect(api.listJobs()).rejects.toMatchObject({ code: "signed-out" });
+    await expect(api.signIn("stranger@example.com", "long-enough-password")).rejects.toBeInstanceOf(ApiError);
+    await expect(api.signIn(OWNER, "short")).rejects.toBeInstanceOf(ApiError);
+    const session = await api.signIn(OWNER, "long-enough-password");
+    expect(session.tenantId).toBe("tenant-sample");
+    await api.signOut();
+    expect(await api.getSession()).toBeNull();
+  });
+
+  it("keeps each store's products separate", async () => {
+    expect((await fresh(OWNER).listJobs()).length).toBeGreaterThan(0);
+    expect(await fresh(NEW_CLIENT).listJobs()).toEqual([]);
+  });
+});
+
+describe("invitation", () => {
+  it("lets a new client set a password once, then the link stops working", async () => {
+    const api = createMockApi({ delayMs: 0 });
+    await expect(api.getInvite("wrong-token")).rejects.toMatchObject({ code: "not-found" });
+    expect((await api.getInvite("sample-invite")).email).toBe(NEW_CLIENT);
+    await expect(api.acceptInvite("sample-invite", "short")).rejects.toBeInstanceOf(ApiError);
+    const session = await api.acceptInvite("sample-invite", "a-good-password");
+    expect(session).toMatchObject({ email: NEW_CLIENT, role: "client" });
+    await expect(api.getInvite("sample-invite")).rejects.toMatchObject({ code: "not-found" });
+  });
+});
+
+describe("operator", () => {
+  it("is closed to clients, and the operator has no store of their own", async () => {
+    await expect(fresh(OWNER).operator.listRuns()).rejects.toMatchObject({ code: "not-allowed" });
+    await expect(fresh(OPERATOR).listJobs()).rejects.toMatchObject({ code: "not-allowed" });
+  });
+
+  it("reports costs that are exactly the sum of the usage events", async () => {
+    const client = fresh(OWNER);
+    const created = await client.createJob({ productFile: productFile(), photos: [photo()], imageMode: "generate" });
+    await steps(4);
+    await client.requestChanges(created.jobId, "page", "Shorter.");
+    await steps(2);
+
+    // The operator looks at the same data, so sign in on the same mock.
+    await client.signOut();
+    await client.signIn(OPERATOR, "long-enough-password");
+    const [jobs, events, runs] = await Promise.all([client.operator.listJobs(), client.operator.listUsageEvents(), client.operator.listRuns()]);
+
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const job of jobs) {
+      const sum = events.filter((event) => event.jobId === job.jobId).reduce((total, event) => total + event.costUsd, 0);
+      expect(job.costUsd).toBeCloseTo(sum, 6);
+    }
+    const total = events.reduce((sum, event) => sum + event.costUsd, 0);
+    expect(jobs.reduce((sum, job) => sum + job.costUsd, 0)).toBeCloseTo(total, 6);
+    // Every event belongs to a run that exists.
+    const runIds = new Set(runs.map((run) => run.runId));
+    expect(events.every((event) => runIds.has(event.runId))).toBe(true);
+    // The rewrite added a second content run for the new job.
+    expect(runs.filter((run) => run.jobId === created.jobId && run.agent === "content").length).toBe(2);
+  });
+
+  it("counts a retry after a failure as a second attempt", async () => {
+    const client = fresh(OWNER);
+    await client.retryJob("job-1005");
+    await steps(1);
+    await client.signOut();
+    await client.signIn(OPERATOR, "long-enough-password");
+    const catalog = (await client.operator.listRuns()).filter((run) => run.jobId === "job-1005" && run.agent === "catalog");
+    expect(catalog.map((run) => run.attempt).sort()).toEqual([1, 2]);
+    expect(catalog.find((run) => run.attempt === 1)?.status).toBe("failed");
+    expect(catalog.find((run) => run.attempt === 2)?.status).toBe("succeeded");
+  });
+});
+
+describe("first-run setup", () => {
+  it("cannot finish until the store is named and connected, or help is requested", async () => {
+    const api = fresh(NEW_CLIENT);
+    await expect(api.completeSetup()).rejects.toBeInstanceOf(ApiError);
+    await api.updateStoreProfile({ name: "Corner Pharmacy" });
+    await expect(api.completeSetup()).rejects.toBeInstanceOf(ApiError);
+
+    const bad = await api.connect({ system: "odoo", values: { address: "not-an-address", database: "db", apiKey: "key" } });
+    expect(bad.ok).toBe(false);
+    const odoo = await api.connect({ system: "odoo", values: { address: "https://corner.odoo.com", database: "corner", apiKey: "key" } });
+    const woo = await api.connect({ system: "woocommerce", values: { address: "https://corner-pharmacy.com", consumerKey: "ck", consumerSecret: "cs" } });
+    expect(odoo.ok && woo.ok).toBe(true);
+    expect((await api.completeSetup()).setupComplete).toBe(true);
+  });
+
+  it("can finish with a help request instead of connecting", async () => {
+    const api = fresh(NEW_CLIENT);
+    await api.updateStoreProfile({ name: "Corner Pharmacy" });
+    await api.requestSetupHelp("I do not know where to find the keys.");
+    expect((await api.completeSetup()).setupComplete).toBe(true);
+  });
+});
+
+describe("job rules", () => {
   it("needs both confirmations, page first, before publishing", async () => {
     const api = fresh();
-
-    // job-1007 waits for the page. Images cannot be confirmed yet.
     await expect(api.confirmImages("job-1007")).rejects.toBeInstanceOf(ApiError);
 
     const afterPage = await api.confirmPage("job-1007");
@@ -17,15 +130,61 @@ describe("mock API follows the agreed job states", () => {
 
     const afterImages = await api.confirmImages("job-1007");
     expect(afterImages.status).toBe("publishing");
-    expect(afterImages.confirmations.images).not.toBeNull();
+    await steps(1);
+    const live = await api.getJob("job-1007");
+    expect(live.status).toBe("live");
+    expect(live.odooId).not.toBeNull();
   });
 
-  it("sends a job back to creating when the client asks for changes", async () => {
+  it("returns to the image step, not the page step, after an image redo", async () => {
     const api = fresh();
-    const job = await api.requestChanges("job-1006", "images", "The main photo is too dark.");
-    expect(job.status).toBe("creating");
-    // The page was already confirmed and an image redo does not undo that.
-    expect(job.confirmations.page).not.toBeNull();
+    const before = await api.getJob("job-1006");
+    const target = before.images[1];
+    const redo = await api.requestChanges("job-1006", "images", "Too dark.", target.file);
+    expect(redo.status).toBe("creating");
+    await steps(2);
+    const after = await api.getJob("job-1006");
+    expect(after.status).toBe("awaiting-image-confirmation");
+    expect(after.confirmations.page).not.toBeNull();
+    expect(after.images[1].url).not.toBe(target.url);
+    expect(after.images[0].url).toBe(before.images[0].url);
+    expect(after.redoCounts.images).toBe(1);
+  });
+
+  it("asks for the page again after a rewrite", async () => {
+    const api = fresh();
+    await api.requestChanges("job-1007", "page", "Make it shorter.");
+    await steps(2);
+    const after = await api.getJob("job-1007");
+    expect(after.status).toBe("awaiting-page-confirmation");
+    expect(after.confirmations.page).toBeNull();
+  });
+
+  it("lets the client correct the key fields while the page waits", async () => {
+    const api = fresh();
+    const job = await api.updateKeyFields("job-1007", { name: "Seat Cushion", sku: "SHC-SC-014", price: 29.5, category: "Mobility" });
+    expect(job.identity).toMatchObject({ name: "Seat Cushion", sku: "SHC-SC-014", price: 29.5 });
+    expect(job.page?.category).toBe("Mobility");
+    await expect(api.updateKeyFields("job-1007", { name: " ", sku: "", price: null, category: "Mobility" })).rejects.toBeInstanceOf(ApiError);
+    await expect(api.updateKeyFields("job-1003", { name: "Cane", sku: "X", price: 1, category: "Mobility" })).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("reorders, removes and replaces images, always keeping at least one", async () => {
+    const api = fresh();
+    const start = await api.getJob("job-1006");
+    const files = start.images.map((image) => image.file);
+
+    const reordered = await api.reorderImages("job-1006", [...files].reverse());
+    expect(reordered.images[0].file).toBe(files[files.length - 1]);
+    expect(reordered.images.map((image) => image.position)).toEqual(files.map((_, index) => index));
+    await expect(api.reorderImages("job-1006", files.slice(1))).rejects.toBeInstanceOf(ApiError);
+
+    const replaced = await api.replaceImage("job-1006", files[0], photo("my-own.jpg"));
+    expect(replaced.images.some((image) => image.file === "my-own.jpg" && image.kind === "original")).toBe(true);
+
+    let job = replaced;
+    while (job.images.length > 1) job = await api.removeImage("job-1006", job.images[0].file);
+    await expect(api.removeImage("job-1006", job.images[0].file)).rejects.toBeInstanceOf(ApiError);
   });
 
   it("continues a blocked job once the product name is given", async () => {
@@ -41,14 +200,54 @@ describe("mock API follows the agreed job states", () => {
     expect(job.status).toBe("publishing");
     expect(job.failure).toBeNull();
   });
+});
+
+describe("new products", () => {
+  it("moves a new product to the page confirmation on its own", async () => {
+    const api = fresh();
+    const job = await api.createJob({ productFile: productFile("bed-rail.pdf"), photos: [photo()], imageMode: "generate" });
+    expect(job.status).toBe("uploaded");
+    await steps(4);
+    const ready = await api.getJob(job.jobId);
+    expect(ready.status).toBe("awaiting-page-confirmation");
+    expect(ready.page).not.toBeNull();
+    expect(ready.images.length).toBeGreaterThan(1);
+    expect(ready.identity.sku).not.toBe("");
+  });
+
+  it("uses the client's own photos as they are when generation is skipped", async () => {
+    const api = fresh();
+    const job = await api.createJob({ productFile: productFile(), photos: [photo("a.jpg"), photo("b.jpg")], imageMode: "own" });
+    await steps(4);
+    const ready = await api.getJob(job.jobId);
+    expect(ready.images.map((image) => image.file)).toEqual(["a.jpg", "b.jpg"]);
+    expect(ready.images.every((image) => image.kind === "original")).toBe(true);
+    await api.confirmPage(job.jobId);
+    await expect(api.requestChanges(job.jobId, "images", "Brighter please.")).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("needs at least one photo", async () => {
+    await expect(fresh().createJob({ productFile: productFile(), photos: [], imageMode: "generate" })).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("fails at publishing, with a reason, when the store is not connected", async () => {
+    const api = fresh(NEW_CLIENT);
+    const job = await api.createJob({ productFile: productFile(), photos: [photo()], imageMode: "own" });
+    await steps(4);
+    await api.confirmPage(job.jobId);
+    await api.confirmImages(job.jobId);
+    await steps(1);
+    const failed = await api.getJob(job.jobId);
+    expect(failed.status).toBe("failed");
+    expect(failed.failure?.during).toBe("publishing");
+  });
 
   it("refuses a new product once the monthly cap is reached", async () => {
     const api = fresh();
-    const file = new File(["x"], "bed-rail.pdf");
     const usage = await api.getPlanUsage();
     for (let used = usage.productsUsed; used < usage.productsPerMonth; used++) {
-      await api.createJob({ productFile: file, photos: [] });
+      await api.createJob({ productFile: productFile(), photos: [photo()], imageMode: "own" });
     }
-    await expect(api.createJob({ productFile: file, photos: [] })).rejects.toMatchObject({ code: "cap-reached" });
+    await expect(api.createJob({ productFile: productFile(), photos: [photo()], imageMode: "own" })).rejects.toMatchObject({ code: "cap-reached" });
   });
 });

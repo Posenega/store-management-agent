@@ -168,18 +168,28 @@ export type ImageKind =
   | "close-up"
   | "how-to"
   | "dimensions"
-  | "in-use";
+  | "in-use"
+  | "original"; // the client's own photo, used as it is
 
 export type ImageStatus = "generated" | "confirmed" | "rejected";
 
+/** How the images for a product are made. The client chooses at upload. */
+export type ImageMode =
+  | "generate" // the Image agent creates a set from the client's photos
+  | "own"; // the client's photos are used as they are, only resized and given titles and alt text
+
 export interface SourcePhoto {
   file: string;
+  /** Where the browser can load the photo from. */
+  url?: string;
   /** Set when the photo shows one specific variant. */
   variantSku?: string;
 }
 
 export interface ProductImage {
   file: string;
+  /** Where the browser can load the image from. */
+  url?: string;
   title: string;
   alt: string;
   kind: ImageKind;
@@ -215,7 +225,8 @@ export const JOB_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
   "needs-answer": ["creating"],
   creating: ["qa", "failed"],
   // QA can send work back for fixes; the orchestrator caps the number of rounds.
-  qa: ["awaiting-page-confirmation", "creating", "failed"],
+  // After an image redo the page is already confirmed, so QA hands back to the image step.
+  qa: ["awaiting-page-confirmation", "awaiting-image-confirmation", "creating", "failed"],
   // The client confirms, or asks for a rewrite.
   "awaiting-page-confirmation": ["awaiting-image-confirmation", "creating"],
   // The client confirms, or asks for images to be regenerated.
@@ -247,8 +258,11 @@ export interface Job {
   facts: ProductFacts;
   questionsForClient: ClientQuestion[];
   page: PageSpec | null;
+  imageMode: ImageMode;
   sourcePhotos: SourcePhoto[];
   images: ProductImage[];
+  /** How many times the client has asked for a redo. There is no limit yet; this lets one be added. */
+  redoCounts: { page: number; images: number };
   odooId: number | null;
   wooId: number | null;
   confirmations: {

@@ -1,19 +1,65 @@
-// Types around the product job: the store, its plan, and the agents' activity.
+// Types around the product job: the account, the store, its plan, and the agents' activity.
 
 import type { JobStatus } from "./product-schema";
+
+/** A client runs one store. The operator runs the service and sees every store. */
+export type Role = "client" | "operator";
+
+/** Who is signed in. Accounts are created by invitation; there is no public sign-up. */
+export interface Session {
+  email: string;
+  role: Role;
+  /** The client's store. Null for the operator, who belongs to no single store. */
+  tenantId: string | null;
+}
+
+/** An invitation a new client opens to set their password. */
+export interface Invite {
+  email: string;
+}
+
+export type ConnectedSystem = "odoo" | "woocommerce";
+
+export type ConnectionState = "connected" | "not-connected" | "error";
 
 /** A client's store. One tenant in the backend. */
 export interface Store {
   tenantId: string;
   name: string;
-  /** Whether each system is connected. Credentials never reach the browser. */
-  connections: {
-    odoo: ConnectionState;
-    woocommerce: ConnectionState;
-  };
+  logoUrl: string | null;
+  /** Whether each system is connected. Credentials never come back to the browser. */
+  connections: Record<ConnectedSystem, ConnectionState>;
+  /** The client asked us to connect their systems for them. */
+  setupHelpRequested: boolean;
+  /** False until the client has finished first-run setup. */
+  setupComplete: boolean;
+  /** The shop's product categories. A client profile setting, read from the store. */
+  categories: string[];
 }
 
-export type ConnectionState = "connected" | "not-connected" | "error";
+/** What the client types to connect Odoo. Sent once, stored encrypted by the server. */
+export interface OdooConnectionInput {
+  address: string;
+  database: string;
+  apiKey: string;
+}
+
+/** What the client types to connect WooCommerce. */
+export interface WooConnectionInput {
+  address: string;
+  consumerKey: string;
+  consumerSecret: string;
+}
+
+export type ConnectionInput =
+  | { system: "odoo"; values: OdooConnectionInput }
+  | { system: "woocommerce"; values: WooConnectionInput };
+
+export interface ConnectionResult {
+  ok: boolean;
+  /** Plain-language outcome, shown to the client as it is. */
+  message: string;
+}
 
 /** The client's subscription and how much of the monthly cap is used. */
 export interface PlanUsage {
@@ -31,6 +77,7 @@ export type AgentName = "orchestrator" | "intake" | "catalog" | "content" | "ima
 export interface AgentRun {
   runId: string;
   jobId: string;
+  tenantId: string;
   agent: AgentName;
   status: "running" | "succeeded" | "failed";
   /** The job status this run belongs to. */
@@ -45,10 +92,23 @@ export interface AgentRun {
 export interface UsageEvent {
   eventId: string;
   jobId: string;
+  tenantId: string;
   runId: string;
   agent: AgentName;
   provider: string;
   kind: "model" | "image";
   costUsd: number;
   at: string;
+}
+
+/** One product as the operator sees it, across every store. */
+export interface JobSummary {
+  jobId: string;
+  tenantId: string;
+  storeName: string;
+  productName: string;
+  status: JobStatus;
+  /** The sum of the job's usage events. */
+  costUsd: number;
+  updatedAt: string;
 }
