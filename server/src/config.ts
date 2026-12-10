@@ -47,28 +47,36 @@ export interface Config {
   warnings: string[];
 }
 
-/** Reads and checks the settings. In production the two secrets must be set; elsewhere a stand-in is used, with a warning. */
+/**
+ * Reads and checks the settings. The two secrets must be set whenever data is
+ * kept (MongoDB) or the server runs in production. Only a throwaway in-memory
+ * server may use a stand-in, and it says so.
+ */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = schema.parse(env);
   const production = parsed.NODE_ENV === "production";
+  const keepsData = parsed.DATA_STORE === "mongo";
+  const strict = production || (keepsData && parsed.NODE_ENV !== "test");
   const warnings: string[] = [];
 
   let jwtSecret = parsed.JWT_SECRET?.trim() ?? "";
   if (jwtSecret.length < 32) {
-    if (production) throw new Error("JWT_SECRET must be set to at least 32 characters. See .env.example.");
+    if (strict) throw new Error("JWT_SECRET must be set to at least 32 characters. See server/.env.example for how to generate one.");
     jwtSecret = createHash("sha256").update("store-agent development sign-in secret").digest("hex");
-    warnings.push("JWT_SECRET is not set. Using a fixed development secret: do not run like this in production.");
+    warnings.push("JWT_SECRET is not set. Using a fixed development secret, which is fine only because nothing is kept.");
   }
 
   let credentialsKey = Buffer.from(parsed.CREDENTIALS_KEY?.trim() ?? "", "base64");
   if (credentialsKey.length !== 32) {
-    if (production) throw new Error("CREDENTIALS_KEY must be 32 bytes, base64 encoded. See .env.example.");
+    if (strict) throw new Error("CREDENTIALS_KEY must be 32 bytes, base64 encoded. See server/.env.example for how to generate one.");
     credentialsKey = createHash("sha256").update("store-agent development credentials key").digest();
-    warnings.push("CREDENTIALS_KEY is not set. Using a fixed development key: stored connection details are not protected.");
+    warnings.push("CREDENTIALS_KEY is not set. Using a fixed development key, which is fine only because nothing is kept.");
   }
 
+  if (parsed.DEMO_ACCOUNTS && (production || keepsData)) {
+    throw new Error("DEMO_ACCOUNTS creates accounts with a known password, so it only works with DATA_STORE=memory and never in production.");
+  }
   if (parsed.SIMULATE_CONNECTIONS && production) throw new Error("SIMULATE_CONNECTIONS must not be on in production: it would mark stores as connected without checking them.");
-  if (parsed.DEMO_ACCOUNTS && production) throw new Error("DEMO_ACCOUNTS must not be on in production: it creates accounts with a known password.");
   if (parsed.SIMULATE_CONNECTIONS) warnings.push("SIMULATE_CONNECTIONS is on. Connection tests pass without contacting any store.");
   if (parsed.ALLOW_PRIVATE_HOSTS && production) warnings.push("ALLOW_PRIVATE_HOSTS is on in production. Connection tests can reach this server's own network.");
 

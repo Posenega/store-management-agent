@@ -100,6 +100,14 @@ describe("a new product", () => {
     expect((await browser.get("/api/jobs")).body).toEqual([]);
   });
 
+  it("does not read an upload from someone who is not signed in as a client", async () => {
+    const operator = await server.addOperator();
+    expect((await upload(server.visitor())).status).toBe(401);
+    expect((await upload(operator)).status).toBe(403);
+    expect((await server.visitor().patch("/api/store/profile").field("name", "X").attach("logo", PNG, "logo.png")).status).toBe(401);
+    expect(await server.storedFiles()).toBe(0);
+  });
+
   it("gives two photos with the same name different names", async () => {
     const { browser } = await server.addClient("owner@example.test");
     const job: Job = (await upload(browser, { photos: [{ name: "photo.jpg", bytes: JPEG }, { name: "photo.jpg", bytes: PNG }, { name: "../../etc/passwd.png", bytes: PNG }] }).expect(201)).body;

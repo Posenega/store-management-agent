@@ -26,6 +26,9 @@ const server = createApp(ctx).listen(config.port, () => {
 });
 orchestrator.start(config.workers);
 
+// A mistake somewhere must be logged, not take the server down silently.
+process.on("unhandledRejection", (reason) => ctx.logger.error({ err: reason }, "An error was not handled."));
+
 // On shutdown: stop taking requests and tasks, let the step in hand finish, then close the database.
 let stopping = false;
 async function shutdown() {

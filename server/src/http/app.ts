@@ -10,6 +10,7 @@ import multer from "multer";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { pinoHttp } from "pino-http";
 import type { ApiInfo, JobSummary } from "../../../shared/domain";
 import { UPLOAD_LIMITS } from "../../../shared/limits";
@@ -116,6 +117,11 @@ export function createApp(ctx: Context): express.Express {
       });
     };
   };
+  // Nothing is read from an upload until we know a client is signed in.
+  const clientsOnly: RequestHandler = (req, _res, next) => {
+    requireClient(req);
+    next();
+  };
   const filesOf = (req: Request, field: string): Upload[] => ((req.files as Record<string, Express.Multer.File[]> | undefined)?.[field] ?? []).map(toUpload);
 
   const api = express.Router();
@@ -216,7 +222,7 @@ export function createApp(ctx: Context): express.Express {
     res.json(stores.toStore(await stores.requireTenant(ctx, actor.tenantId)));
   });
 
-  api.patch("/store/profile", withFiles([{ name: "logo", maxCount: 1 }]), async (req, res) => {
+  api.patch("/store/profile", clientsOnly, withFiles([{ name: "logo", maxCount: 1 }]), async (req, res) => {
     const actor = requireClient(req);
     const [logo] = filesOf(req, "logo");
     // A new logo replaces the old one; removeLogo takes it away; neither leaves it as it is.
@@ -254,6 +260,7 @@ export function createApp(ctx: Context): express.Express {
 
   api.post(
     "/jobs",
+    clientsOnly,
     withFiles([
       { name: "productFile", maxCount: 1 },
       { name: "photos", maxCount: UPLOAD_LIMITS.maxPhotos },
@@ -298,7 +305,7 @@ export function createApp(ctx: Context): express.Express {
     res.json(await jobs.removeImage(ctx, requireClient(req), req.params.jobId, req.body?.file));
   });
 
-  api.post("/jobs/:jobId/images/replace", withFiles([{ name: "upload", maxCount: 1 }]), async (req, res) => {
+  api.post("/jobs/:jobId/images/replace", clientsOnly, withFiles([{ name: "upload", maxCount: 1 }]), async (req, res) => {
     res.json(await jobs.replaceImage(ctx, requireClient(req), req.params.jobId, req.body?.file, filesOf(req, "upload")[0]));
   });
 
@@ -334,7 +341,8 @@ export function createApp(ctx: Context): express.Express {
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
       "X-Content-Type-Options": "nosniff",
     });
-    (await ctx.files.read(asset.storageKey)).pipe(res);
+    // If the file breaks off half-way, the response ends there; the server carries on.
+    await pipeline(await ctx.files.read(asset.storageKey), res).catch((error) => ctx.logger.warn({ err: error, assetId: asset.id }, "A file could not be sent in full."));
   });
 
   api.use((_req, _res, next) => next(notFound("There is nothing at this address.")));
