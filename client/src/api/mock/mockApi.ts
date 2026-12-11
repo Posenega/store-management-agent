@@ -399,6 +399,15 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
   // ---------- The API ----------
 
   return {
+    async getInfo() {
+      return {
+        data: "mock",
+        agents: "simulated",
+        sampleAccounts: SAMPLE_ACCOUNTS.map((account) => ({ email: account.email, label: account.label, password: "sample-password" })),
+        sampleInviteToken: usedInvites.has(SAMPLE_INVITE.token) ? null : SAMPLE_INVITE.token,
+      };
+    },
+
     async getSession() {
       await wait();
       return copy(session);

@@ -1,7 +1,14 @@
 # Server
 
-Empty for now. The backend (Node, Express, MongoDB) is built in Phase 3.
+The API and the workers. How to run it, its settings and what it guarantees
+are in the README at the top of the repository.
 
-Until then the client runs entirely on the mock API in `client/src/api/mock`.
-When the server exists, it implements the same methods as `StoreAgentApi` in
-`client/src/api/types.ts`, and shares the types in `client/src/types`.
+Quick reference:
+
+```bash
+npm run dev          # start, restarting on changes (reads .env)
+npm run seed -- you@example.com                 # create the operator account
+npm run invite -- client@example.com "Store" 30 # add a client, print their invitation link
+npm test             # all tests
+npm run test:mongo   # the data-store tests against MongoDB (set MONGODB_URI)
+```

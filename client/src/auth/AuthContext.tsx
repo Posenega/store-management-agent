@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
-import { api } from "../api";
+import { api, SIGNED_OUT_EVENT } from "../api";
 import { LoadingState } from "../components/ui/States";
 import type { Role, Session } from "../types/domain";
 
@@ -38,6 +38,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // A sign-in that has expired on the server ends here too, which sends the person to the sign-in screen.
+  useEffect(() => {
+    const ended = () => setSession(null);
+    window.addEventListener(SIGNED_OUT_EVENT, ended);
+    return () => window.removeEventListener(SIGNED_OUT_EVENT, ended);
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {

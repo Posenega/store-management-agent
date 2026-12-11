@@ -1,0 +1,79 @@
+// What the orchestrator asks of each agent. The orchestrator decides the order
+// and owns the job; an agent is given what it needs to read and returns what
+// it produced. Agents never talk to each other and never save anything
+// themselves.
+//
+// In Phase 3 the only implementation is the simulated one next door. The real
+// agents (Phase 4) implement this same interface.
+
+import type { AgentName, UsageEvent } from "../../../shared/domain";
+import type { ClientQuestion, ImageKind, PageSpec, ProductFacts, ProductIdentity } from "../../../shared/product-schema";
+import type { AssetRecord, JobRecord, TenantRecord } from "../data/types";
+
+/** One paid call. An agent reports each one as it happens, so a call that was paid for is counted even if the run then fails. */
+export interface Charge {
+  kind: UsageEvent["kind"];
+  provider: string;
+  usd: number;
+}
+
+export type Meter = (charge: Charge) => Promise<void>;
+
+/**
+ * An agent failed in a way that can be explained to the client. `permanent`
+ * means trying again will not help, so the job is marked failed straight away.
+ */
+export class AgentError extends Error {
+  readonly permanent: boolean;
+  constructor(message: string, options: { permanent?: boolean } = {}) {
+    super(message);
+    this.name = "AgentError";
+    this.permanent = options.permanent ?? false;
+  }
+}
+
+export interface IntakeResult {
+  identity: Partial<ProductIdentity>;
+  facts: ProductFacts;
+  /** Things the file does not say. Only a missing product name stops the job. */
+  questions: Pick<ClientQuestion, "field" | "question" | "blocking">[];
+}
+
+/** An image an agent made (bytes to store), or one of the client's own stored photos used as it is. */
+export type ImageOutput = {
+  file: string;
+  title: string;
+  alt: string;
+  kind: ImageKind;
+  sourcePhoto?: string;
+  variantSku?: string;
+} & ({ bytes: Buffer; contentType: string } | { assetId: string });
+
+export type QaResult = { ok: true } | { ok: false; redo: "page" | "images"; note: string };
+
+/**
+ * Every agent call gets a signal that is aborted when the orchestrator stops
+ * waiting for it (it took too long). A real agent should pass it to whatever
+ * it calls, so the work is actually dropped.
+ */
+export interface Agents {
+  intake(input: { job: JobRecord; productFile: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<IntakeResult>;
+  /** Writes the page. `note` is the client's (or QA's) request when this is a rewrite. */
+  content(input: { job: JobRecord; store: TenantRecord; note: string | null }, meter: Meter, signal?: AbortSignal): Promise<{ page: PageSpec }>;
+  /** Makes the image set, or with `imageFile` redoes that one image. */
+  image(input: { job: JobRecord; note: string | null; imageFile?: string }, meter: Meter, signal?: AbortSignal): Promise<{ images: ImageOutput[] }>;
+  qa(input: { job: JobRecord }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;
+  /** Creates or updates the product in Odoo. Must find an existing product by SKU, so running it twice is harmless. */
+  catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<{ odooId: number }>;
+  /** Fills the store draft and publishes. Plain code, not a model. */
+  publisher(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<{ wooId: number }>;
+}
+
+export const AGENT_STEP: Record<Exclude<AgentName, "orchestrator">, string> = {
+  intake: "reading your file",
+  content: "writing the page",
+  image: "preparing the images",
+  qa: "checking the result",
+  catalog: "adding the product to Odoo",
+  publisher: "publishing to your website",
+};

@@ -7,6 +7,7 @@
 import type { ImageMode, Job } from "../types/product-schema";
 import type {
   AgentRun,
+  ApiInfo,
   ConnectionInput,
   ConnectionResult,
   Invite,
@@ -51,6 +52,9 @@ export interface OperatorApi {
 }
 
 export interface StoreAgentApi {
+  /** What the app is talking to. Needs no sign-in. */
+  getInfo(): Promise<ApiInfo>;
+
   // ----- Account -----
   getSession(): Promise<Session | null>;
   signIn(email: string, password: string): Promise<Session>;

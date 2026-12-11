@@ -164,10 +164,10 @@ export function ProductChip({ product, now }: { product: LiveProduct; now: Date 
 }
 
 /** Marks simulated data, so a demonstration is never mistaken for a real store. */
-export function SampleChip() {
+export function SampleChip({ label, detail }: { label: string; detail: string }) {
   return (
-    <Tip text="Simulated. Nothing here reaches a real store." side="bottom">
-      <span className="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-[12px] font-medium text-muted">Sample data</span>
+    <Tip text={detail} side="bottom">
+      <span className="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-[12px] font-medium text-muted">{label}</span>
     </Tip>
   );
 }

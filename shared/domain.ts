@@ -1,0 +1,150 @@
+// Types around the product job: the account, the store, its plan, and the agents' activity.
+
+import type { JobStatus } from "./product-schema";
+
+/** A client runs one store. The operator runs the service and sees every store. */
+export type Role = "client" | "operator";
+
+/** Who is signed in. Accounts are created by invitation; there is no public sign-up. */
+export interface Session {
+  email: string;
+  role: Role;
+  /** The client's store. Null for the operator, who belongs to no single store. */
+  tenantId: string | null;
+}
+
+/** An invitation a new client opens to set their password. */
+export interface Invite {
+  email: string;
+}
+
+export type ConnectedSystem = "odoo" | "woocommerce";
+
+export type ConnectionState = "connected" | "not-connected" | "error";
+
+/** A client's store. One tenant in the backend. */
+export interface Store {
+  tenantId: string;
+  name: string;
+  logoUrl: string | null;
+  /** Whether each system is connected. Credentials never come back to the browser. */
+  connections: Record<ConnectedSystem, ConnectionState>;
+  /** The client asked us to connect their systems for them. */
+  setupHelpRequested: boolean;
+  /** False until the client has finished first-run setup. */
+  setupComplete: boolean;
+  /** The shop's product categories. A client profile setting, read from the store. */
+  categories: string[];
+}
+
+/** What the client types to connect Odoo. Sent once, stored encrypted by the server. */
+export interface OdooConnectionInput {
+  address: string;
+  database: string;
+  apiKey: string;
+  /**
+   * The login (email) of the user the key belongs to. Odoo 18 and older need
+   * it; Odoo 19 and later do not. Which Odoo a client runs is found out by the
+   * connection test, not asked.
+   */
+  login?: string;
+}
+
+/** What the client types to connect WooCommerce. */
+export interface WooConnectionInput {
+  address: string;
+  consumerKey: string;
+  consumerSecret: string;
+}
+
+export type ConnectionInput =
+  | { system: "odoo"; values: OdooConnectionInput }
+  | { system: "woocommerce"; values: WooConnectionInput };
+
+export interface ConnectionResult {
+  ok: boolean;
+  /** Plain-language outcome, shown to the client as it is. */
+  message: string;
+}
+
+/** The client's subscription and how much of the monthly cap is used. */
+export interface PlanUsage {
+  planName: string;
+  /** The cap, expressed as products per month. */
+  productsPerMonth: number;
+  productsUsed: number;
+  /** ISO date when the count resets. */
+  periodEndsAt: string;
+}
+
+export type AgentName = "orchestrator" | "intake" | "catalog" | "content" | "image" | "qa" | "publisher";
+
+/** One piece of work an agent did on a job. Operator view only. */
+export interface AgentRun {
+  runId: string;
+  jobId: string;
+  tenantId: string;
+  agent: AgentName;
+  status: "running" | "succeeded" | "failed";
+  /** The job status this run belongs to. */
+  during: JobStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  attempt: number;
+  error: string | null;
+}
+
+/** One billable call. Costs are summed from these, never stored twice. */
+export interface UsageEvent {
+  eventId: string;
+  jobId: string;
+  tenantId: string;
+  runId: string;
+  agent: AgentName;
+  provider: string;
+  kind: "model" | "image";
+  costUsd: number;
+  at: string;
+}
+
+/** One product as the operator sees it, across every store. */
+export interface JobSummary {
+  jobId: string;
+  tenantId: string;
+  storeName: string;
+  productName: string;
+  status: JobStatus;
+  /** The sum of the job's usage events. */
+  costUsd: number;
+  updatedAt: string;
+}
+
+/** One client's store as the operator sees it. Costs are added up from usage events, not stored here. */
+export interface StoreSummary {
+  tenantId: string;
+  name: string;
+  setupComplete: boolean;
+  /** The client asked for their systems to be connected for them. An open task for the operator. */
+  setupHelpRequested: boolean;
+  connections: Record<ConnectedSystem, ConnectionState>;
+  plan: PlanUsage;
+}
+
+/** A sample account offered on the sign-in screen, while the app runs on sample data. */
+export interface SampleAccount {
+  email: string;
+  password: string;
+  label: string;
+}
+
+/** What the app is talking to, so it can say plainly when what it shows is simulated. */
+export interface ApiInfo {
+  /** "mock": everything is invented in the browser. "server": a real server keeps the data. */
+  data: "mock" | "server";
+  /** "simulated": the agents' work is stand-in text and pictures. "live": real agents. */
+  agents: "simulated" | "live";
+  /** Present only on sample data or on a developer's own machine. Empty otherwise. */
+  sampleAccounts: SampleAccount[];
+  /** A sample invitation to open, when there is one. */
+  sampleInviteToken: string | null;
+}

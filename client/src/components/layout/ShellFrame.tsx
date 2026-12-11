@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useAuth } from "../../auth/AuthContext";
-import { APP_NAME, USING_MOCK_API } from "../../config";
+import { APP_NAME } from "../../config";
+import { simulationNote, useApiInfo } from "../../hooks/useApiInfo";
 import { cx } from "../../lib/format";
 
 export interface ShellNavItem {
@@ -30,6 +31,7 @@ interface ShellFrameProps {
  * reader user needs when moving between screens.
  */
 export function ShellFrame({ subtitle, logoUrl, nav, navLabel, children }: ShellFrameProps) {
+  const note = simulationNote(useApiInfo());
   const { session, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -104,7 +106,7 @@ export function ShellFrame({ subtitle, logoUrl, nav, navLabel, children }: Shell
           </nav>
 
           <div className="flex flex-col gap-2 px-2">
-            {USING_MOCK_API && <p className="text-[13px] text-muted">Sample data. Nothing here reaches a real store.</p>}
+            {note && <p className="text-[13px] text-muted">{note.detail}</p>}
             <p className="truncate text-[13px] text-muted">{session?.email}</p>
             <button type="button" className="self-start rounded text-sm font-medium text-brand-700 underline-offset-2 hover:underline" onClick={() => void signOut()}>
               Sign out

@@ -11,6 +11,8 @@ interface FieldSpec {
   hint?: string;
   placeholder?: string;
   secret?: boolean;
+  /** May be left empty. An empty optional field is not sent. */
+  optional?: boolean;
 }
 
 const SPEC: Record<ConnectedSystem, { name: string; fields: FieldSpec[]; where: string[] }> = {
@@ -20,6 +22,7 @@ const SPEC: Record<ConnectedSystem, { name: string; fields: FieldSpec[]; where: 
       { key: "address", label: "Your Odoo address", placeholder: "https://your-store.odoo.com" },
       { key: "database", label: "Database name", hint: "Usually the first part of your Odoo address: for your-store.odoo.com it is your-store." },
       { key: "apiKey", label: "API key", secret: true },
+      { key: "login", label: "Login email (older Odoo only)", hint: "Leave empty for Odoo 19 or later. Odoo 18 and older also need the email you sign in to Odoo with. If it is needed, the test will say so.", optional: true },
     ],
     where: [
       "In Odoo, open the menu under your name and choose My Profile.",
@@ -52,13 +55,14 @@ export function ConnectionForm({ system, onConnected }: { system: ConnectedSyste
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const empty = spec.fields.filter((field) => !values[field.key].trim()).map((field) => field.key);
+    const empty = spec.fields.filter((field) => !field.optional && !values[field.key].trim()).map((field) => field.key);
     setMissing(empty);
     if (empty.length) return;
     setBusy(true);
     setResult(null);
     try {
-      const input = { system, values } as unknown as ConnectionInput;
+      const filled = Object.fromEntries(spec.fields.filter((field) => !field.optional || values[field.key].trim()).map((field) => [field.key, values[field.key]]));
+      const input = { system, values: filled } as unknown as ConnectionInput;
       const outcome = await api.connect(input);
       setResult(outcome);
       if (outcome.ok) onConnected();
