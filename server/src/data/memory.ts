@@ -54,6 +54,9 @@ export function createMemoryStore(): DataStore {
       async count() {
         return users.size;
       },
+      async listAll() {
+        return [...users.values()].map(copy);
+      },
     },
 
     invites: {
@@ -69,6 +72,21 @@ export function createMemoryStore(): DataStore {
         if (!invite || invite.usedAt) return false;
         invite.usedAt = at;
         return true;
+      },
+      async listOpen() {
+        return [...invites.values()]
+          .filter((invite) => invite.usedAt === null)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+          .map(copy);
+      },
+      async revokeOpen(tenantId, at) {
+        let revoked = 0;
+        for (const invite of invites.values()) {
+          if (invite.tenantId !== tenantId || invite.usedAt !== null) continue;
+          invite.usedAt = at;
+          revoked++;
+        }
+        return revoked;
       },
     },
 

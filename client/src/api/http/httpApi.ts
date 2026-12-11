@@ -3,7 +3,7 @@
 // difference. Who is signed in is carried by a cookie the server sets; this
 // file never sees or stores a password or a token.
 
-import type { ApiInfo, AgentRun, ConnectionResult, Invite, JobSummary, PlanUsage, Session, Store, StoreSummary, UsageEvent } from "../../types/domain";
+import type { AgentRun, ApiInfo, ConnectionResult, Invite, JobSummary, PlanUsage, Session, Store, StoreInvite, StoreSummary, UsageEvent } from "../../types/domain";
 import type { Job } from "../../types/product-schema";
 import { ApiError, type StoreAgentApi } from "../types";
 
@@ -82,6 +82,9 @@ export function createHttpApi(options: HttpApiOptions = {}): StoreAgentApi {
       listJobs: () => call<JobSummary[]>("GET", "/operator/jobs"),
       listRuns: () => call<AgentRun[]>("GET", "/operator/runs"),
       listUsageEvents: () => call<UsageEvent[]>("GET", "/operator/usage-events"),
+      addStore: (input) => call<StoreInvite>("POST", "/operator/stores", input),
+      newInvite: (tenantId) => call<StoreInvite>("POST", `/operator/stores/${encodeURIComponent(tenantId)}/invites`),
+      updatePlan: (tenantId, plan) => call<StoreSummary>("PATCH", `/operator/stores/${encodeURIComponent(tenantId)}/plan`, plan),
     },
 
     getStore: async () => store(await call<Store>("GET", "/store")),

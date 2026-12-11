@@ -49,7 +49,7 @@ const inviteSchema = new Schema(
     _id: { type: String, required: true },
     tokenHash: { type: String, required: true, unique: true },
     email: { type: String, required: true, lowercase: true, trim: true },
-    tenantId: { type: String, required: true },
+    tenantId: { type: String, required: true, index: true },
     expiresAt: { type: String, required: true },
     usedAt: { type: String, default: null },
     createdAt: { type: String, required: true },
@@ -248,6 +248,9 @@ export async function connectMongoStore(uri: string, options: { dbName?: string 
         return fromDoc<UserRecord>(await User.findOne({ email }).lean(), "id");
       },
       count: () => User.countDocuments(),
+      async listAll() {
+        return (await User.find().lean()).map((doc) => fromDoc<UserRecord>(doc, "id")!);
+      },
     },
 
     invites: {
@@ -258,6 +261,13 @@ export async function connectMongoStore(uri: string, options: { dbName?: string 
       async markUsed(id, at) {
         const result = await Invite.updateOne({ _id: id, usedAt: null }, { $set: { usedAt: at } });
         return result.modifiedCount === 1;
+      },
+      async listOpen() {
+        return (await Invite.find({ usedAt: null }).sort({ createdAt: 1 }).lean()).map((doc) => fromDoc<InviteRecord>(doc, "id")!);
+      },
+      async revokeOpen(tenantId, at) {
+        const result = await Invite.updateMany({ tenantId, usedAt: null }, { $set: { usedAt: at } });
+        return result.modifiedCount;
       },
     },
 

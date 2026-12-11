@@ -157,6 +157,30 @@ describe("the web app's client against the server", () => {
     expect((await refusal(api.operator.listRuns())).code).toBe("not-allowed");
   });
 
+  it("lets the operator add a client, renew their link and change their plan", async () => {
+    const operator = browser();
+    await operator.signIn(OPERATOR, PASSWORD);
+    const invite = await operator.operator.addStore({ email: "second@example.test", storeName: "Second Store", planName: "Growth", productsPerMonth: 100 });
+    expect(invite).toEqual({ tenantId: expect.any(String), email: "second@example.test", inviteLink: expect.stringContaining("/invite/"), expiresAt: expect.any(String) });
+    expect(await refusal(operator.operator.addStore({ email: "second@example.test", storeName: "", planName: "Starter", productsPerMonth: 30 }))).toMatchObject({
+      code: "not-allowed",
+      message: "This email has already been invited. To send the link again, use New link next to their store.",
+    });
+    expect((await refusal(operator.operator.addStore({ email: "third@example.test", storeName: "", planName: "", productsPerMonth: 30 }))).message).toBe("Give the plan a name.");
+
+    const renewed = await operator.operator.newInvite(invite.tenantId);
+    expect(renewed.inviteLink).not.toBe(invite.inviteLink);
+    const visitor = browser();
+    expect((await refusal(visitor.getInvite(invite.inviteLink.split("/").pop()!))).code).toBe("not-found");
+    expect(await visitor.getInvite(renewed.inviteLink.split("/").pop()!)).toEqual({ email: "second@example.test" });
+
+    const changed = await operator.operator.updatePlan(invite.tenantId, { planName: "Scale", productsPerMonth: 250 });
+    expect(changed).toMatchObject({ tenantId: invite.tenantId, name: "Second Store", plan: { planName: "Scale", productsPerMonth: 250, productsUsed: 0 }, owner: { email: "second@example.test", joined: false, inviteExpiresAt: renewed.expiresAt } });
+    expect((await operator.operator.listStores()).map((store) => store.owner.joined).sort()).toEqual([false, true]);
+    expect((await refusal(operator.operator.newInvite("store_missing"))).code).toBe("not-found");
+    expect((await refusal(api.operator.updatePlan(invite.tenantId, { planName: "Free", productsPerMonth: 1000 }))).code).toBe("not-allowed");
+  });
+
   it("reports being signed out, and a server that cannot be reached", async () => {
     expect((await refusal(api.signIn("owner@example.test", "wrong password"))).code).toBe("not-allowed");
     await api.signOut();

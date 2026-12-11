@@ -8,7 +8,7 @@ Quick reference:
 ```bash
 npm run dev          # start, restarting on changes (reads .env)
 npm run seed -- you@example.com                 # create the operator account
-npm run invite -- client@example.com "Store" 30 # add a client, print their invitation link
+npm run invite -- client@example.com "Store" 30 # add a client from a terminal (the Stores screen does the same)
 npm test             # all tests
 npm run test:mongo   # the data-store tests against MongoDB (set MONGODB_URI)
 ```

@@ -36,12 +36,20 @@ Open the address the web app prints (http://localhost:5173).
 ```bash
 cp server/.env.example server/.env    # then fill in JWT_SECRET and CREDENTIALS_KEY as the file explains
 npm --prefix server run seed -- you@example.com                        # creates your operator account, prints its password once
-npm --prefix server run invite -- client@example.com "Their Store" 30  # adds a client, prints their invitation link
 npm run dev:mongo
 ```
 
-There is no screen yet for adding a client: `invite` is the way. The last
-number is the plan's cap in products per month.
+Then sign in as the operator and add your clients on the **Stores** screen:
+**Add a client** takes their email, an optional store name and their plan
+(name and products per month), and gives you the invitation link to send
+them. The link is shown once, works once and lasts 14 days; only a
+fingerprint of it is stored. If it is lost or runs out, **New link** next to
+the store replaces it, and the old one stops working. **Change** next to a
+plan changes its name or monthly cap; a lower cap only stops new products.
+
+The same can be done from a terminal:
+`npm --prefix server run invite -- client@example.com "Their Store" 30`
+(the last number is the cap in products per month).
 
 Connecting Odoo or WooCommerce on this path makes a real, read-only test call
 to the address the client types.
@@ -276,7 +284,7 @@ Client screens: sign-in, invitation, first-run setup, products (grid, list,
 search), live, upload, the product screen with its agent graph and both
 confirmations, waiting list, activity, plan and usage, settings.
 
-Operator screens: stores, live (all stores or one), agents, runs (all stores
+Operator screens: stores (add a client, renew an invitation, change a plan), live (all stores or one), agents, runs (all stores
 or one), run detail, costs. Every cost figure is a sum of the same usage
 events, so the breakdowns always add up to the total.
 

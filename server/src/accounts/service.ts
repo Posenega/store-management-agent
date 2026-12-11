@@ -1,7 +1,7 @@
 // Accounts: signing in, and the invitations that are the only way to get one.
 
 import { createHash, randomBytes } from "node:crypto";
-import type { Invite, Session } from "../../../shared/domain";
+import type { Invite, NewStoreInput, Session, StoreInvite } from "../../../shared/domain";
 import { decoyHash, hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "../auth/passwords";
 import type { Context } from "../context";
 import { DuplicateError, emptyConnection, type UserRecord } from "../data/types";
@@ -55,47 +55,70 @@ export async function acceptInvite(ctx: Context, token: string, password: string
   return user;
 }
 
-export interface NewStoreInput {
-  email: string;
-  storeName?: string;
-  planName?: string;
-  productsPerMonth?: number;
+const isEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+/** Checks a plan the operator typed. */
+export function checkPlan(planName: unknown, productsPerMonth: unknown): { name: string; productsPerMonth: number } {
+  const name = typeof planName === "string" ? planName.trim() : "";
+  if (!name) throw invalid("Give the plan a name.");
+  if (name.length > 60) throw invalid("The plan's name is too long.");
+  if (typeof productsPerMonth !== "number" || !Number.isInteger(productsPerMonth) || productsPerMonth < 0 || productsPerMonth > 100_000) {
+    throw invalid("The monthly cap must be a whole number, zero or more.");
+  }
+  return { name, productsPerMonth };
 }
 
-export interface NewStoreResult {
-  tenantId: string;
-  email: string;
-  /** The link to send to the client. It is shown once: only a hash of its token is kept. */
-  inviteLink: string;
-  expiresAt: string;
-}
-
-/** The operator adds a client: an empty store, and an invitation for its owner to set a password. */
-export async function createStoreWithInvite(ctx: Context, input: NewStoreInput): Promise<NewStoreResult> {
-  const email = normaliseEmail(input.email ?? "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw invalid("Enter the client's email address.");
-  if (await ctx.store.users.getByEmail(email)) throw notAllowed("An account with this email already exists.");
-  const productsPerMonth = input.productsPerMonth ?? 30;
-  if (!Number.isInteger(productsPerMonth) || productsPerMonth < 0) throw invalid("The monthly cap must be a whole number, zero or more.");
-
+/** Writes a new invitation for a store's owner and returns the link, which is not kept anywhere. */
+async function issueInvite(ctx: Context, tenantId: string, email: string): Promise<StoreInvite> {
   const now = ctx.now();
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(now.getTime() + INVITE_DAYS * 86_400_000).toISOString();
+  await ctx.store.invites.insert({ id: newId("invite"), tokenHash: hashToken(token), email, tenantId, expiresAt, usedAt: null, createdAt: now.toISOString() });
+  return { tenantId, email, inviteLink: `${ctx.config.appOrigin}/invite/${token}`, expiresAt };
+}
+
+/** The operator adds a client: an empty store with its plan, and an invitation for its owner to set a password. */
+export async function createStoreWithInvite(ctx: Context, input: Partial<NewStoreInput>): Promise<StoreInvite> {
+  const email = normaliseEmail(typeof input.email === "string" ? input.email : "");
+  if (!isEmail(email)) throw invalid("Enter the client's email address.");
+  if (await ctx.store.users.getByEmail(email)) throw notAllowed("An account with this email already exists.");
+  // One store per invited email: adding the same client twice would leave two stores for one person.
+  if ((await ctx.store.invites.listOpen()).some((invite) => invite.email === email)) {
+    throw notAllowed("This email has already been invited. To send the link again, use New link next to their store.");
+  }
+  const storeName = typeof input.storeName === "string" ? input.storeName.trim() : "";
+  if (storeName.length > 120) throw invalid("The store's name is too long.");
+  const plan = checkPlan(input.planName ?? "Starter", input.productsPerMonth ?? 30);
+
   const tenantId = newId("store");
   await ctx.store.tenants.insert({
     id: tenantId,
-    name: (input.storeName ?? "").trim(),
+    name: storeName,
     logoAssetId: null,
     connections: { odoo: emptyConnection(), woocommerce: emptyConnection() },
     setupHelp: null,
     setupComplete: false,
     categories: [],
-    plan: { name: (input.planName ?? "Starter").trim() || "Starter", productsPerMonth },
-    createdAt: now.toISOString(),
+    plan,
+    createdAt: ctx.now().toISOString(),
   });
+  return issueInvite(ctx, tenantId, email);
+}
 
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(now.getTime() + INVITE_DAYS * 86_400_000).toISOString();
-  await ctx.store.invites.insert({ id: newId("invite"), tokenHash: hashToken(token), email, tenantId, expiresAt, usedAt: null, createdAt: now.toISOString() });
-  return { tenantId, email, inviteLink: `${ctx.config.appOrigin}/invite/${token}`, expiresAt };
+/**
+ * A new link for a client who has not set their password yet, for when the
+ * first one was lost or has expired. Every earlier link for that store stops
+ * working.
+ */
+export async function renewInvite(ctx: Context, tenantId: string): Promise<StoreInvite> {
+  if (!(await ctx.store.tenants.get(tenantId))) throw notFound("This store could not be found.");
+  if ((await ctx.store.users.listAll()).some((user) => user.tenantId === tenantId)) {
+    throw notAllowed("This client has already set their password, so they can sign in. No new link is needed.");
+  }
+  const earlier = (await ctx.store.invites.listOpen()).filter((invite) => invite.tenantId === tenantId).at(-1);
+  if (!earlier) throw notFound("There is no invitation to renew for this store.");
+  await ctx.store.invites.revokeOpen(tenantId, ctx.now().toISOString());
+  return issueInvite(ctx, tenantId, earlier.email);
 }
 
 /** Creates the operator's account. Used by the seed script: there is no screen for it. */
