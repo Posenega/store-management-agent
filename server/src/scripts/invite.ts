@@ -19,6 +19,7 @@ if (!email) {
 const { ctx } = await createRuntime(loadConfig());
 try {
   const result = await createStoreWithInvite(ctx, { email, storeName, productsPerMonth: cap ? Number(cap) : undefined });
+  // The Stores screen does the same, and can also send a new link or change the plan.
   console.log(`Store created for ${result.email}.`);
   console.log(`Invitation link (valid until ${result.expiresAt.slice(0, 10)}): ${result.inviteLink}`);
 } catch (error) {

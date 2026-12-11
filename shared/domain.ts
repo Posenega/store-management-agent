@@ -128,6 +128,35 @@ export interface StoreSummary {
   setupHelpRequested: boolean;
   connections: Record<ConnectedSystem, ConnectionState>;
   plan: PlanUsage;
+  /** The store owner's account: whether they have set their password yet, or are still only invited. */
+  owner: StoreOwner;
+}
+
+export interface StoreOwner {
+  /** Null only if the store has neither an account nor an invitation. */
+  email: string | null;
+  /** True once the client has used their invitation and can sign in. */
+  joined: boolean;
+  /** While not joined: when the invitation stops working. Null if there is none left to use. */
+  inviteExpiresAt: string | null;
+}
+
+/** What the operator enters to add a client. */
+export interface NewStoreInput {
+  email: string;
+  /** May be empty: the client names their store during setup. */
+  storeName: string;
+  planName: string;
+  /** The cap: how many products the client may start in a month. */
+  productsPerMonth: number;
+}
+
+/** An invitation for a client to set their password. The link is shown once, when it is made. */
+export interface StoreInvite {
+  tenantId: string;
+  email: string;
+  inviteLink: string;
+  expiresAt: string;
 }
 
 /** A sample account offered on the sign-in screen, while the app runs on sample data. */

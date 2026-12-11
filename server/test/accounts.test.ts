@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createTestServer, OPERATOR, PASSWORD, type TestServer } from "./helpers";
+import { createTestServer, OPERATOR, PASSWORD, upload, type TestServer } from "./helpers";
 
 let server: TestServer;
 beforeEach(async () => {
@@ -97,6 +97,102 @@ describe("invitations", () => {
     const response = await operator.post("/api/operator/stores").send({ email: "owner@example.test" }).expect(403);
     expect(response.body.error.message).toBe("An account with this email already exists.");
     await operator.post("/api/operator/stores").send({ email: "not-an-email" }).expect(400);
+  });
+});
+
+describe("the operator adds and looks after clients", () => {
+  it("adds a client with a plan, and sees them as invited until they join", async () => {
+    const operator = await server.addOperator();
+    const invite = (await operator.post("/api/operator/stores").send({ email: " New@Example.test ", storeName: " Corner Pharmacy ", planName: "Growth", productsPerMonth: 100 }).expect(201)).body;
+    expect(invite).toEqual({ tenantId: expect.stringMatching(/^store_/), email: "new@example.test", inviteLink: expect.stringMatching(/^http:\/\/app\.test\/invite\//), expiresAt: expect.any(String) });
+
+    let [store] = (await operator.get("/api/operator/stores").expect(200)).body;
+    expect(store).toMatchObject({ tenantId: invite.tenantId, name: "Corner Pharmacy", setupComplete: false, plan: { planName: "Growth", productsPerMonth: 100, productsUsed: 0 } });
+    expect(store.owner).toEqual({ email: "new@example.test", joined: false, inviteExpiresAt: invite.expiresAt });
+
+    await server.visitor().post(`/api/invites/${invite.inviteLink.split("/").pop()}/accept`).send({ password: PASSWORD }).expect(200);
+    [store] = (await operator.get("/api/operator/stores").expect(200)).body;
+    expect(store.owner).toEqual({ email: "new@example.test", joined: true, inviteExpiresAt: null });
+  });
+
+  it("refuses to add the same person twice, and says what to do instead", async () => {
+    const operator = await server.addOperator();
+    await operator.post("/api/operator/stores").send({ email: "new@example.test" }).expect(201);
+    const again = await operator.post("/api/operator/stores").send({ email: "NEW@example.test", storeName: "Another" }).expect(403);
+    expect(again.body.error.message).toBe("This email has already been invited. To send the link again, use New link next to their store.");
+    expect((await operator.get("/api/operator/stores")).body).toHaveLength(1);
+  });
+
+  it("checks what the operator typed", async () => {
+    const operator = await server.addOperator();
+    const message = async (body: object) => (await operator.post("/api/operator/stores").send(body).expect(400)).body.error.message;
+    expect(await message({ email: "not-an-email" })).toBe("Enter the client's email address.");
+    expect(await message({ email: "a@example.test", planName: "  ", productsPerMonth: 30 })).toBe("Give the plan a name.");
+    expect(await message({ email: "a@example.test", planName: "Starter", productsPerMonth: 2.5 })).toBe("The monthly cap must be a whole number, zero or more.");
+    expect(await message({ email: "a@example.test", planName: "Starter", productsPerMonth: -1 })).toBe("The monthly cap must be a whole number, zero or more.");
+    expect(await message({ email: "a@example.test", planName: "Starter", productsPerMonth: "30" })).toBe("The monthly cap must be a whole number, zero or more.");
+    expect((await operator.get("/api/operator/stores")).body).toEqual([]);
+  });
+
+  it("makes a new link for a client who has not joined, and the old link stops working", async () => {
+    const operator = await server.addOperator();
+    const first = (await operator.post("/api/operator/stores").send({ email: "new@example.test" }).expect(201)).body;
+    const firstToken = first.inviteLink.split("/").pop();
+
+    // The first link runs out.
+    server.clock.advance(15 * 86_400_000);
+    let [store] = (await operator.get("/api/operator/stores")).body;
+    expect(store.owner).toEqual({ email: "new@example.test", joined: false, inviteExpiresAt: null });
+
+    const second = (await operator.post(`/api/operator/stores/${first.tenantId}/invites`).expect(201)).body;
+    expect(second).toMatchObject({ tenantId: first.tenantId, email: "new@example.test" });
+    expect(second.inviteLink).not.toBe(first.inviteLink);
+    [store] = (await operator.get("/api/operator/stores")).body;
+    expect(store.owner).toEqual({ email: "new@example.test", joined: false, inviteExpiresAt: second.expiresAt });
+    expect((await operator.get("/api/operator/stores")).body).toHaveLength(1);
+
+    // A third link replaces the second, even though the second had not expired.
+    const third = (await operator.post(`/api/operator/stores/${first.tenantId}/invites`).expect(201)).body;
+    for (const dead of [firstToken, second.inviteLink.split("/").pop()]) await server.visitor().get(`/api/invites/${dead}`).expect(404);
+    const browser = server.visitor();
+    const session = (await browser.post(`/api/invites/${third.inviteLink.split("/").pop()}/accept`).send({ password: PASSWORD }).expect(200)).body;
+    expect(session).toMatchObject({ email: "new@example.test", tenantId: first.tenantId });
+
+    // Once they have joined there is nothing to renew.
+    const refused = await operator.post(`/api/operator/stores/${first.tenantId}/invites`).expect(403);
+    expect(refused.body.error.message).toBe("This client has already set their password, so they can sign in. No new link is needed.");
+    await operator.post("/api/operator/stores/store_missing/invites").expect(404);
+  });
+
+  it("changes a store's plan, which moves the cap from then on", async () => {
+    const operator = await server.addOperator();
+    const { browser, tenantId } = await server.addClient("owner@example.test", { productsPerMonth: 1 });
+    await upload(browser).expect(201);
+    await upload(browser).expect(409);
+
+    const changed = (await operator.patch(`/api/operator/stores/${tenantId}/plan`).send({ planName: "Growth", productsPerMonth: 3 }).expect(200)).body;
+    expect(changed).toMatchObject({ tenantId, plan: { planName: "Growth", productsPerMonth: 3, productsUsed: 1 }, owner: { email: "owner@example.test", joined: true } });
+    expect((await browser.get("/api/plan-usage")).body).toMatchObject({ planName: "Growth", productsPerMonth: 3, productsUsed: 1 });
+    await upload(browser).expect(201);
+
+    // Lowering the cap below what is used stops new products only.
+    await operator.patch(`/api/operator/stores/${tenantId}/plan`).send({ planName: "Starter", productsPerMonth: 0 }).expect(200);
+    await upload(browser).expect(409);
+    expect((await browser.get("/api/jobs")).body).toHaveLength(2);
+
+    expect((await operator.patch(`/api/operator/stores/${tenantId}/plan`).send({ planName: "", productsPerMonth: 3 }).expect(400)).body.error.message).toBe("Give the plan a name.");
+    await operator.patch("/api/operator/stores/store_missing/plan").send({ planName: "Starter", productsPerMonth: 3 }).expect(404);
+  });
+
+  it("is closed to clients and to anyone not signed in", async () => {
+    const { browser, tenantId } = await server.addClient("owner@example.test");
+    for (const who of [browser, server.visitor()]) {
+      const expected = who === browser ? 403 : 401;
+      await who.post("/api/operator/stores").send({ email: "x@example.test" }).expect(expected);
+      await who.post(`/api/operator/stores/${tenantId}/invites`).expect(expected);
+      await who.patch(`/api/operator/stores/${tenantId}/plan`).send({ planName: "Free", productsPerMonth: 100000 }).expect(expected);
+    }
+    expect((await browser.get("/api/plan-usage")).body.productsPerMonth).toBe(30);
   });
 });
 

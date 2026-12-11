@@ -14,7 +14,7 @@ import { pipeline } from "node:stream/promises";
 import { pinoHttp } from "pino-http";
 import type { ApiInfo, JobSummary } from "../../../shared/domain";
 import { UPLOAD_LIMITS } from "../../../shared/limits";
-import { acceptInvite, createStoreWithInvite, getInvite, signIn, toSession } from "../accounts/service";
+import { acceptInvite, checkPlan, createStoreWithInvite, getInvite, renewInvite, signIn, toSession } from "../accounts/service";
 import { issueSession, readSession, SESSION_COOKIE, SESSION_DAYS } from "../auth/sessions";
 import type { Actor, ClientActor, Context } from "../context";
 import { AppError, invalid, notAllowed, notFound, signedOut } from "../errors";
@@ -174,13 +174,23 @@ export function createApp(ctx: Context): express.Express {
 
   api.get("/operator/stores", async (req, res) => {
     requireOperator(req);
-    const tenants = await ctx.store.tenants.list();
-    res.json(await Promise.all(tenants.map((tenant) => stores.storeSummary(ctx, tenant))));
+    res.json(await stores.listStoreSummaries(ctx));
   });
 
   api.post("/operator/stores", async (req, res) => {
     requireOperator(req);
     res.status(201).json(await createStoreWithInvite(ctx, req.body ?? {}));
+  });
+
+  // A new invitation link for a client who has not joined yet. The earlier ones stop working.
+  api.post("/operator/stores/:tenantId/invites", async (req, res) => {
+    requireOperator(req);
+    res.status(201).json(await renewInvite(ctx, req.params.tenantId));
+  });
+
+  api.patch("/operator/stores/:tenantId/plan", async (req, res) => {
+    requireOperator(req);
+    res.json(await stores.updatePlan(ctx, req.params.tenantId, checkPlan(req.body?.planName, req.body?.productsPerMonth)));
   });
 
   api.get("/operator/jobs", async (req, res) => {

@@ -77,6 +77,63 @@ describe("operator", () => {
     expect(tenantsWithSpend.size).toBe(2);
   });
 
+  it("shows which owners have joined and which are still only invited", async () => {
+    const stores = await fresh(OPERATOR).operator.listStores();
+    expect(stores.find((store) => store.tenantId === "tenant-sample")?.owner).toEqual({ email: OWNER, joined: true, inviteExpiresAt: null });
+    expect(stores.find((store) => store.tenantId === "tenant-new")?.owner).toMatchObject({ email: "new@sample-store.test", joined: false, inviteExpiresAt: expect.any(String) });
+  });
+
+  it("adds a client, whose link then lets them in to an empty store with the chosen plan", async () => {
+    const api = fresh(OPERATOR);
+    const invite = await api.operator.addStore({ email: " Fresh@Example.test ", storeName: "Fresh Store", planName: "Growth", productsPerMonth: 100 });
+    expect(invite).toMatchObject({ email: "fresh@example.test", inviteLink: expect.stringContaining("/invite/") });
+    const added = (await api.operator.listStores()).find((store) => store.tenantId === invite.tenantId);
+    expect(added).toMatchObject({ name: "Fresh Store", setupComplete: false, plan: { planName: "Growth", productsPerMonth: 100, productsUsed: 0 }, owner: { email: "fresh@example.test", joined: false } });
+
+    await expect(api.operator.addStore({ email: "fresh@example.test", storeName: "", planName: "Starter", productsPerMonth: 30 })).rejects.toThrow("already been invited");
+    await expect(api.operator.addStore({ email: OWNER, storeName: "", planName: "Starter", productsPerMonth: 30 })).rejects.toThrow("already exists");
+    await expect(api.operator.addStore({ email: "nope", storeName: "", planName: "Starter", productsPerMonth: 30 })).rejects.toThrow("email address");
+    await expect(api.operator.addStore({ email: "b@example.test", storeName: "", planName: "Starter", productsPerMonth: 1.5 })).rejects.toThrow("whole number");
+
+    const token = invite.inviteLink.split("/").pop()!;
+    expect(await api.getInvite(token)).toEqual({ email: "fresh@example.test" });
+    const session = await api.acceptInvite(token, "a-long-password");
+    expect(session).toEqual({ email: "fresh@example.test", role: "client", tenantId: invite.tenantId });
+    expect(await api.getStore()).toMatchObject({ tenantId: invite.tenantId, name: "Fresh Store", setupComplete: false });
+    expect(await api.listJobs()).toEqual([]);
+    await expect(api.getInvite(token)).rejects.toMatchObject({ code: "not-found" });
+
+    await api.signOut();
+    await api.signIn(OPERATOR, "sample-password");
+    expect((await api.operator.listStores()).find((store) => store.tenantId === invite.tenantId)?.owner).toEqual({ email: "fresh@example.test", joined: true, inviteExpiresAt: null });
+    await expect(api.operator.newInvite(invite.tenantId)).rejects.toThrow("already set their password");
+  });
+
+  it("makes a new link that replaces the old one", async () => {
+    const api = fresh(OPERATOR);
+    const first = await api.operator.addStore({ email: "fresh@example.test", storeName: "", planName: "Starter", productsPerMonth: 30 });
+    const second = await api.operator.newInvite(first.tenantId);
+    expect(second).toMatchObject({ tenantId: first.tenantId, email: "fresh@example.test" });
+    expect(second.inviteLink).not.toBe(first.inviteLink);
+    await expect(api.getInvite(first.inviteLink.split("/").pop()!)).rejects.toMatchObject({ code: "not-found" });
+    expect(await api.getInvite(second.inviteLink.split("/").pop()!)).toEqual({ email: "fresh@example.test" });
+    expect(await api.operator.listStores()).toHaveLength(4);
+    await expect(api.operator.newInvite("tenant-missing")).rejects.toMatchObject({ code: "not-found" });
+  });
+
+  it("changes a plan, and the client sees the new cap", async () => {
+    const api = fresh(OPERATOR);
+    const changed = await api.operator.updatePlan("tenant-sample", { planName: " Growth ", productsPerMonth: 100 });
+    expect(changed.plan).toMatchObject({ planName: "Growth", productsPerMonth: 100, productsUsed: 8 });
+    await expect(api.operator.updatePlan("tenant-sample", { planName: "", productsPerMonth: 100 })).rejects.toThrow("Give the plan a name.");
+    await expect(api.operator.updatePlan("tenant-sample", { planName: "Growth", productsPerMonth: -1 })).rejects.toThrow("whole number");
+    await api.signOut();
+    await api.signIn(OWNER, "sample-password");
+    expect(await api.getPlanUsage()).toMatchObject({ planName: "Growth", productsPerMonth: 100 });
+    await expect(api.operator.updatePlan("tenant-sample", { planName: "Free", productsPerMonth: 100000 })).rejects.toMatchObject({ code: "not-allowed" });
+    await expect(api.operator.addStore({ email: "x@example.test", storeName: "", planName: "Starter", productsPerMonth: 30 })).rejects.toMatchObject({ code: "not-allowed" });
+  });
+
   it("reports costs that are exactly the sum of the usage events", async () => {
     const client = fresh(OWNER);
     const created = await client.createJob({ productFile: productFile(), photos: [photo()], imageMode: "generate" });

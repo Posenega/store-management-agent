@@ -129,13 +129,34 @@ export async function completeSetup(ctx: Context, tenantId: string): Promise<Sto
   return toStore((await ctx.store.tenants.update(tenantId, { setupComplete: true }))!);
 }
 
-export async function storeSummary(ctx: Context, tenant: TenantRecord): Promise<StoreSummary> {
-  return {
-    tenantId: tenant.id,
-    name: tenant.name || "Unnamed store",
-    setupComplete: tenant.setupComplete,
-    setupHelpRequested: tenant.setupHelp !== null,
-    connections: { odoo: tenant.connections.odoo.state, woocommerce: tenant.connections.woocommerce.state },
-    plan: await planUsage(ctx, tenant),
-  };
+/** Every store as the operator sees it, with whether its owner has joined yet. */
+export async function listStoreSummaries(ctx: Context): Promise<StoreSummary[]> {
+  const [tenants, users, openInvites] = await Promise.all([ctx.store.tenants.list(), ctx.store.users.listAll(), ctx.store.invites.listOpen()]);
+  const now = ctx.now().toISOString();
+  return Promise.all(
+    tenants.map(async (tenant): Promise<StoreSummary> => {
+      const account = users.find((user) => user.tenantId === tenant.id);
+      // The newest unused invitation. An expired one still tells us who was invited.
+      const invite = openInvites.filter((item) => item.tenantId === tenant.id).at(-1);
+      return {
+        tenantId: tenant.id,
+        name: tenant.name || "Unnamed store",
+        setupComplete: tenant.setupComplete,
+        setupHelpRequested: tenant.setupHelp !== null,
+        connections: { odoo: tenant.connections.odoo.state, woocommerce: tenant.connections.woocommerce.state },
+        plan: await planUsage(ctx, tenant),
+        owner: {
+          email: account?.email ?? invite?.email ?? null,
+          joined: account !== undefined,
+          inviteExpiresAt: !account && invite && invite.expiresAt > now ? invite.expiresAt : null,
+        },
+      };
+    }),
+  );
+}
+
+/** The operator changes a store's plan. A lower cap never cuts a product that is under way: it only stops new ones. */
+export async function updatePlan(ctx: Context, tenantId: string, plan: { name: string; productsPerMonth: number }): Promise<StoreSummary> {
+  if (!(await ctx.store.tenants.update(tenantId, { plan }))) throw notFound("This store could not be found.");
+  return (await listStoreSummaries(ctx)).find((store) => store.tenantId === tenantId)!;
 }

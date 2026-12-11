@@ -4,7 +4,7 @@
 // Nothing here calls a network or keeps data after a page reload.
 
 import { JOB_TRANSITIONS, type Job, type JobStatus } from "../../types/product-schema";
-import type { AgentName, AgentRun, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreSummary, UsageEvent } from "../../types/domain";
+import type { AgentName, AgentRun, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreInvite, StoreSummary, UsageEvent } from "../../types/domain";
 import { ApiError, type ChangeTarget, type KeyFields, type NewJobInput, type StoreAgentApi } from "../types";
 import {
   buildPharmacyJobs,
@@ -90,6 +90,32 @@ const localUrl = (file: File, fallbackLabel: string): string => {
 
 const cents = (usd: number) => Math.round(usd * 100) / 100;
 
+interface Account {
+  email: string;
+  tenantId: string | null;
+  role: Session["role"];
+  label: string;
+}
+
+interface MockInvite {
+  tenantId: string;
+  email: string;
+  expiresAt: string;
+}
+
+const INVITE_DAYS = 14;
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+/** The same checks the server makes on a plan. */
+function checkPlan(planName: string, productsPerMonth: number): Pick<PlanUsage, "planName" | "productsPerMonth"> {
+  const name = planName.trim();
+  if (!name) throw new ApiError("not-allowed", "Give the plan a name.");
+  if (!Number.isInteger(productsPerMonth) || productsPerMonth < 0 || productsPerMonth > 100_000) {
+    throw new ApiError("not-allowed", "The monthly cap must be a whole number, zero or more.");
+  }
+  return { planName: name, productsPerMonth };
+}
+
 /** The statuses in which the agents, not the client, have the next move. */
 const STATUS_IS_WORK = new Set<JobStatus>(["uploaded", "extracting", "creating", "qa", "publishing"]);
 
@@ -120,15 +146,21 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
 
   const redos = new Map<string, PendingRedo>();
   const usedInvites = new Set<string>();
+  // Accounts and invitations can be added while the app runs, by the operator adding a client.
+  const accounts: Account[] = SAMPLE_ACCOUNTS.map((account) => ({ ...account }));
+  const invites = new Map<string, MockInvite>([
+    [SAMPLE_INVITE.token, { tenantId: "tenant-new", email: SAMPLE_INVITE.email, expiresAt: inDays(INVITE_DAYS) }],
+  ]);
+  // Who has set a password. The sample new store's owner is still only invited.
+  const joined = new Set<string>(["tenant-sample", "tenant-pharmacy"]);
   const runs: AgentRun[] = [];
   const events: UsageEvent[] = [];
   let nextId = 1011;
   let nextStoreId = 500;
   let nextRunId = 1;
 
-  const accountFor = (email: string | null | undefined) =>
-    SAMPLE_ACCOUNTS.find((account) => account.email === email?.trim().toLowerCase());
-  const sessionFor = (account: (typeof SAMPLE_ACCOUNTS)[number]): Session => ({
+  const accountFor = (email: string | null | undefined) => accounts.find((account) => account.email === email?.trim().toLowerCase());
+  const sessionFor = (account: Account): Session => ({
     email: account.email,
     role: account.role,
     tenantId: account.tenantId,
@@ -147,6 +179,46 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
     const owner = tenants[session.tenantId];
     startSampleJobs(owner);
     return owner;
+  }
+
+  /** An invitation that can still be used, or the same refusal for every reason it cannot. */
+  function openInvite(token: string): MockInvite {
+    const invite = invites.get(token);
+    if (!invite || usedInvites.has(token) || invite.expiresAt <= now()) {
+      throw new ApiError("not-found", "This invitation link is not valid any more. Ask us to send you a new one.");
+    }
+    return invite;
+  }
+
+  /** The newest invitation of a store that nobody has used. */
+  const unusedInvite = (tenantId: string) => [...invites].filter(([token, invite]) => invite.tenantId === tenantId && !usedInvites.has(token)).at(-1)?.[1];
+
+  function issueInvite(tenantId: string, email: string): StoreInvite {
+    const token = `invite-${nextStoreId++}-${Math.random().toString(36).slice(2, 12)}`;
+    const expiresAt = inDays(INVITE_DAYS);
+    invites.set(token, { tenantId, email, expiresAt });
+    const origin = typeof location === "undefined" ? "" : location.origin;
+    return { tenantId, email, inviteLink: `${origin}/invite/${token}`, expiresAt };
+  }
+
+  function summary(owner: Tenant): StoreSummary {
+    const tenantId = owner.store.tenantId;
+    const account = accounts.find((item) => item.tenantId === tenantId);
+    const invite = unusedInvite(tenantId);
+    const hasJoined = joined.has(tenantId);
+    return {
+      tenantId,
+      name: owner.store.name || "Unnamed store",
+      setupComplete: owner.store.setupComplete,
+      setupHelpRequested: owner.store.setupHelpRequested,
+      connections: { ...owner.store.connections },
+      plan: { ...owner.usage },
+      owner: {
+        email: account?.email ?? invite?.email ?? null,
+        joined: hasJoined,
+        inviteExpiresAt: !hasJoined && invite && invite.expiresAt > now() ? invite.expiresAt : null,
+      },
+    };
   }
 
   function requireOperator(): void {
@@ -420,6 +492,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         throw new ApiError("not-allowed", "We could not sign you in. Check your email and password.");
       }
       session = sessionFor(account);
+      if (account.tenantId) joined.add(account.tenantId);
       saveEmail(account.email);
       return copy(session);
     },
@@ -432,20 +505,21 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
 
     async getInvite(token) {
       await wait();
-      if (token !== SAMPLE_INVITE.token || usedInvites.has(token)) {
-        throw new ApiError("not-found", "This invitation link is not valid any more. Ask us to send you a new one.");
-      }
-      return { email: SAMPLE_INVITE.email };
+      return { email: openInvite(token).email };
     },
 
     async acceptInvite(token, password) {
       await wait();
-      if (token !== SAMPLE_INVITE.token || usedInvites.has(token)) {
-        throw new ApiError("not-found", "This invitation link is not valid any more. Ask us to send you a new one.");
-      }
+      const invite = openInvite(token);
       if (password.length < 8) throw new ApiError("not-allowed", "Use a password of at least 8 characters.");
       usedInvites.add(token);
-      session = sessionFor(accountFor(SAMPLE_INVITE.email)!);
+      let account = accountFor(invite.email);
+      if (!account) {
+        account = { email: invite.email, tenantId: invite.tenantId, role: "client", label: "" };
+        accounts.push(account);
+      }
+      joined.add(invite.tenantId);
+      session = sessionFor(account);
       saveEmail(session.email);
       return copy(session);
     },
@@ -455,16 +529,48 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         await wait();
         requireOperator();
         Object.values(tenants).forEach(startSampleJobs);
-        return Object.values(tenants).map(
-          (owner): StoreSummary => ({
-            tenantId: owner.store.tenantId,
-            name: owner.store.name || "Unnamed store",
-            setupComplete: owner.store.setupComplete,
-            setupHelpRequested: owner.store.setupHelpRequested,
-            connections: { ...owner.store.connections },
-            plan: { ...owner.usage },
-          }),
-        );
+        return Object.values(tenants).map(summary);
+      },
+
+      async addStore(input) {
+        await wait();
+        requireOperator();
+        const email = input.email.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError("not-allowed", "Enter the client's email address.");
+        if (accounts.some((account) => account.email === email && (account.tenantId === null || joined.has(account.tenantId)))) {
+          throw new ApiError("not-allowed", "An account with this email already exists.");
+        }
+        if ([...invites].some(([token, invite]) => invite.email === email && !usedInvites.has(token))) {
+          throw new ApiError("not-allowed", "This email has already been invited. To send the link again, use New link next to their store.");
+        }
+        const plan = checkPlan(input.planName, input.productsPerMonth);
+        const tenantId = `tenant-${nextStoreId++}`;
+        tenants[tenantId] = {
+          store: { ...structuredClone(newStore), tenantId, name: input.storeName.trim() },
+          jobs: new Map(),
+          usage: { ...samplePlanUsage, ...plan, productsUsed: 0 },
+        };
+        return issueInvite(tenantId, email);
+      },
+
+      async newInvite(tenantId) {
+        await wait();
+        requireOperator();
+        if (!tenants[tenantId]) throw new ApiError("not-found", "This store could not be found.");
+        if (joined.has(tenantId)) throw new ApiError("not-allowed", "This client has already set their password, so they can sign in. No new link is needed.");
+        const earlier = unusedInvite(tenantId);
+        if (!earlier) throw new ApiError("not-found", "There is no invitation to renew for this store.");
+        for (const [token, invite] of invites) if (invite.tenantId === tenantId) usedInvites.add(token);
+        return issueInvite(tenantId, earlier.email);
+      },
+
+      async updatePlan(tenantId, plan) {
+        await wait();
+        requireOperator();
+        const owner = tenants[tenantId];
+        if (!owner) throw new ApiError("not-found", "This store could not be found.");
+        Object.assign(owner.usage, checkPlan(plan.planName, plan.productsPerMonth));
+        return summary(owner);
       },
 
       async listJobs() {

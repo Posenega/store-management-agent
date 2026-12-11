@@ -159,12 +159,18 @@ export interface DataStore {
     get(id: string): Promise<UserRecord | null>;
     getByEmail(email: string): Promise<UserRecord | null>;
     count(): Promise<number>;
+    /** Every account. For the operator's list of stores. */
+    listAll(): Promise<UserRecord[]>;
   };
   invites: {
     insert(invite: InviteRecord): Promise<void>;
     getByTokenHash(tokenHash: string): Promise<InviteRecord | null>;
     /** Marks an invitation used, once. False if it was already used. */
     markUsed(id: string, at: string): Promise<boolean>;
+    /** Every invitation that has not been used, expired ones included, oldest first. */
+    listOpen(): Promise<InviteRecord[]>;
+    /** Makes every unused invitation of a store stop working. Returns how many there were. */
+    revokeOpen(tenantId: string, at: string): Promise<number>;
   };
   jobs: {
     insert(job: JobRecord): Promise<void>;

@@ -5,19 +5,7 @@
 // and no screen has to change.
 
 import type { ImageMode, Job } from "../types/product-schema";
-import type {
-  AgentRun,
-  ApiInfo,
-  ConnectionInput,
-  ConnectionResult,
-  Invite,
-  JobSummary,
-  PlanUsage,
-  Session,
-  Store,
-  StoreSummary,
-  UsageEvent,
-} from "../types/domain";
+import type { AgentRun, ApiInfo, ConnectionInput, ConnectionResult, Invite, JobSummary, NewStoreInput, PlanUsage, Session, Store, StoreInvite, StoreSummary, UsageEvent } from "../types/domain";
 
 export interface NewJobInput {
   productFile: File;
@@ -49,6 +37,12 @@ export interface OperatorApi {
   listRuns(): Promise<AgentRun[]>;
   /** Every billable call. Costs are only ever the sum of these. */
   listUsageEvents(): Promise<UsageEvent[]>;
+  /** Adds a client: an empty store with its plan, and an invitation for its owner. The link is only given here. */
+  addStore(input: NewStoreInput): Promise<StoreInvite>;
+  /** A new link for a client who has not set their password yet. Earlier links stop working. */
+  newInvite(tenantId: string): Promise<StoreInvite>;
+  /** Changes a store's plan. A lower cap only stops new products. */
+  updatePlan(tenantId: string, plan: { planName: string; productsPerMonth: number }): Promise<StoreSummary>;
 }
 
 export interface StoreAgentApi {

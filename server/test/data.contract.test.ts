@@ -139,6 +139,28 @@ describe.each(stores)("data store: $name", ({ open }) => {
     expect((await store.invites.getByTokenHash("hash-1"))?.usedAt).toBe(iso());
   });
 
+  it("lists the invitations nobody has used yet, and can stop a store's from working", async () => {
+    const invite = (id: string, tenantId: string, at: string, expiresAt: string) => ({ id, tokenHash: `hash-${id}`, email: `${id}@example.test`, tenantId, expiresAt, usedAt: null, createdAt: at });
+    await store.invites.insert(invite("i2", "t1", iso(2000), iso(1e9)));
+    await store.invites.insert(invite("i3", "t1", iso(1000), iso(-1e9)));
+    await store.invites.insert(invite("i4", "t2", iso(3000), iso(1e9)));
+    // Used ones are left out; expired ones are still listed, so their email can be invited again.
+    expect((await store.invites.listOpen()).map((item) => item.id)).toEqual(["i3", "i2", "i4"]);
+    expect(await store.invites.revokeOpen("t1", iso(5000))).toBe(2);
+    expect(await store.invites.revokeOpen("t1", iso(6000))).toBe(0);
+    expect((await store.invites.listOpen()).map((item) => item.id)).toEqual(["i4"]);
+    expect((await store.invites.getByTokenHash("hash-i2"))?.usedAt).toBe(iso(5000));
+    expect(await store.invites.markUsed("i2", iso(7000))).toBe(false);
+  });
+
+  it("lists every account", async () => {
+    await store.users.insert({ id: "u9", email: "operator@example.test", passwordHash: "hash", role: "operator", tenantId: null, createdAt: iso() });
+    expect((await store.users.listAll()).map((user) => [user.email, user.tenantId]).sort()).toEqual([
+      ["operator@example.test", null],
+      ["owner@example.test", "t1"],
+    ]);
+  });
+
   it("only gives a product to the store that owns it", async () => {
     await store.jobs.insert(job("j1", "t1"));
     await store.jobs.insert(job("j2", "t2", iso(5000)));
