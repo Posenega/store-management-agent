@@ -1,6 +1,10 @@
 // Tests the Odoo or WooCommerce details a client typed, before they are saved.
 // Both tests only read: one asks WooCommerce for a single product, the other
 // asks Odoo how many products it has. Nothing is written to either system.
+//
+// Clients run different versions of Odoo, so the Odoo test adapts: it works
+// with Odoo 19 and later (JSON-2 API) and with older ones (JSON-RPC API), and
+// records which one it found.
 
 import type { ConnectionInput } from "../../../shared/domain";
 import { parseStoreAddress, safeRequest, UnsafeAddressError, type SafeFetchOptions, type SafeResponse } from "./safeFetch";
@@ -13,6 +17,8 @@ export interface ConnectionOutcome {
   address?: string;
   /** WooCommerce only: the shop's product categories, read while we were there. */
   categories?: string[];
+  /** Odoo only: which API it answered on, and its version when it said. */
+  odoo?: { api: "json2" | "jsonrpc"; version: string | null };
 }
 
 export interface ConnectionTester {
@@ -66,11 +72,45 @@ async function testWooCommerce(values: { address: string; consumerKey: string; c
   return { ok: true, message: "WooCommerce is connected.", address: base.href.replace(/\/$/, ""), categories };
 }
 
-async function testOdoo(values: { address: string; database: string; apiKey: string }, options: SafeFetchOptions): Promise<ConnectionOutcome> {
-  const base = parseStoreAddress(values.address, options);
-  // Odoo's JSON-2 API (Odoo 19 and later): the key goes in the Authorization header, the database in its own header.
+interface OdooValues {
+  address: string;
+  database: string;
+  apiKey: string;
+  login?: string;
+}
+
+/**
+ * Odoo's older API (JSON-RPC), which every Odoo up to 18 answers on. One call
+ * returns `result`, or `error` when Odoo refused it, or null when whatever
+ * answered is not Odoo.
+ */
+async function odooRpc(base: URL, service: "common" | "object", method: string, args: unknown[], options: SafeFetchOptions): Promise<{ result?: unknown; error?: unknown } | null> {
   const response = await safeRequest(
-    new URL(`${base.href.replace(/\/$/, "")}/json/2/product.template/search_count`),
+    new URL(`${base.href.replace(/\/$/, "")}/jsonrpc`),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": USER_AGENT },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "call", params: { service, method, args }, id: 1 }),
+    },
+    options,
+  );
+  const answer = response.status === 200 ? parseJson(response) : undefined;
+  if (typeof answer !== "object" || answer === null || !("result" in answer || "error" in answer)) return null;
+  return answer as { result?: unknown; error?: unknown };
+}
+
+/**
+ * Which Odoo is at this address is not asked: it is found out. Odoo 19 and
+ * later are tried first, on the JSON-2 API. If that is not there, the older
+ * API says which version it is, and the test goes on with that one.
+ */
+async function testOdoo(values: OdooValues, options: SafeFetchOptions): Promise<ConnectionOutcome> {
+  const base = parseStoreAddress(values.address, options);
+  const address = base.href.replace(/\/$/, "");
+
+  // Odoo 19 and later: the key goes in the Authorization header, the database in its own header.
+  const response = await safeRequest(
+    new URL(`${address}/json/2/product.template/search_count`),
     {
       method: "POST",
       headers: {
@@ -83,23 +123,49 @@ async function testOdoo(values: { address: string; database: string; apiKey: str
     },
     options,
   );
+  if (response.status === 200 && typeof parseJson(response) === "number") {
+    return { ok: true, message: "Odoo is connected.", address, odoo: { api: "json2", version: null } };
+  }
   if (response.status === 401) {
     return { ok: false, message: "Odoo refused this key. Check it was copied in full and has not expired or been deleted." };
   }
   if (response.status === 403) {
-    return { ok: false, message: "Odoo accepted the key, but its user may not see products. Give that user access to Inventory or Sales products." };
-  }
-  if (response.status === 404) {
-    return { ok: false, message: "We reached the address, but not Odoo's API. Check the address and the database name. The API needs Odoo 19 or later." };
+    return { ok: false, message: NO_PRODUCT_ACCESS };
   }
   if (response.status >= 300 && response.status < 400) {
     return { ok: false, message: "That address sends visitors somewhere else. Enter the address your Odoo finally opens at, starting with https://." };
   }
-  if (response.status !== 200 || typeof parseJson(response) !== "number") {
-    return { ok: false, message: `Odoo answered in a way we did not expect (status ${response.status}). Check the address and the database name.` };
+
+  // Not the newer API. Ask the older one what this is.
+  const about = await odooRpc(base, "common", "version", [], options);
+  const version = typeof (about?.result as { server_version?: unknown } | undefined)?.server_version === "string" ? (about!.result as { server_version: string }).server_version : null;
+  if (!version) {
+    return { ok: false, message: "We reached the address, but did not find Odoo there. Check the address is the one your Odoo opens at." };
   }
-  return { ok: true, message: "Odoo is connected.", address: base.href.replace(/\/$/, "") };
+  if (parseInt(version, 10) >= 19) {
+    // The newer API is there, so what it would not accept is the database.
+    return { ok: false, message: `Odoo ${version} answered, but not for this database. Check the database name.` };
+  }
+
+  // Odoo 18 or older: sign in with the login and the key, then ask the same question.
+  if (!values.login) {
+    return { ok: false, message: `This is Odoo ${version}. For Odoo 18 or older we also need the login email of the user the key belongs to. Add it and test again.` };
+  }
+  const signedIn = await odooRpc(base, "common", "authenticate", [values.database, values.login, values.apiKey, {}], options);
+  if (!signedIn || signedIn.error !== undefined) {
+    return { ok: false, message: `Odoo ${version} did not accept this database. Check the database name.` };
+  }
+  if (typeof signedIn.result !== "number") {
+    return { ok: false, message: `Odoo ${version} refused these details. Check the login email and that the key was copied in full.` };
+  }
+  const counted = await odooRpc(base, "object", "execute_kw", [values.database, signedIn.result, values.apiKey, "product.template", "search_count", [[]]], options);
+  if (typeof counted?.result !== "number") {
+    return { ok: false, message: NO_PRODUCT_ACCESS };
+  }
+  return { ok: true, message: `Odoo ${version} is connected.`, address, odoo: { api: "jsonrpc", version } };
 }
+
+const NO_PRODUCT_ACCESS = "Odoo accepted the details, but that user may not see products. Give the user access to Inventory or Sales products.";
 
 /** Tests against the real systems. */
 export function createLiveTester(options: SafeFetchOptions): ConnectionTester {

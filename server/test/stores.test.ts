@@ -107,6 +107,7 @@ describe("the real connection tests, against stand-in stores on this machine", (
   let fake: Server;
   let base: string;
   const seen: { path: string; authorization?: string; database?: string }[] = [];
+  const legacy: { method: string; args: unknown[] }[] = [];
 
   beforeAll(async () => {
     const readBody = async (req: IncomingMessage) => {
@@ -135,6 +136,23 @@ describe("the real connection tests, against stand-in stores on this machine", (
         if (req.headers["x-odoo-database"] !== "main") return json(404, { message: "database not found" });
         return json(200, 42);
       }
+      // Odoo's older API. "/odoo" says it is version 19; "/old" is an Odoo 17, which has no JSON-2 API at all.
+      if (url.pathname === "/odoo/jsonrpc" || url.pathname === "/old/jsonrpc") {
+        const call = JSON.parse(await readBody(req)) as { id: number; params: { service: string; method: string; args: unknown[] } };
+        const { service, method, args } = call.params;
+        legacy.push({ method, args });
+        const reply = (result: unknown) => json(200, { jsonrpc: "2.0", id: call.id, result });
+        const refuse = (name: string) => json(200, { jsonrpc: "2.0", id: call.id, error: { code: 200, message: "Odoo Server Error", data: { name } } });
+        if (service === "common" && method === "version") return reply({ server_version: url.pathname === "/odoo/jsonrpc" ? "19.0" : "17.0" });
+        if (service === "common" && method === "authenticate") {
+          const [database, login, key] = args;
+          if (database !== "main") return refuse("psycopg2.OperationalError");
+          if (login !== "owner@example.test") return reply(false);
+          return reply(key === "good-key" ? 7 : key === "limited-key" ? 8 : false);
+        }
+        if (service === "object" && method === "execute_kw") return args[1] === 7 && args[3] === "product.template" && args[4] === "search_count" ? reply(12) : refuse("odoo.exceptions.AccessError");
+        return refuse("unknown");
+      }
       if (url.pathname === "/moved/wp-json/wc/v3/products") return res.writeHead(302, { location: "http://127.0.0.1:1/elsewhere" }).end();
       if (url.pathname === "/blog/wp-json/wc/v3/products") return res.writeHead(200, { "content-type": "text/html" }).end("<html>A blog</html>");
       json(404, { code: "rest_no_route" });
@@ -160,13 +178,56 @@ describe("the real connection tests, against stand-in stores on this machine", (
     expect((await local.test({ system: "woocommerce", values: { address: "http://127.0.0.1:1", consumerKey: "a", consumerSecret: "b" } })).message).toMatch(/could not reach WooCommerce/);
   });
 
-  it("connects Odoo with a working key, and explains a refused key and a wrong database", async () => {
+  it("connects Odoo 19 with a working key, and explains a refused key and a wrong database", async () => {
     const odoo = (apiKey: string, database: string) => local.test({ system: "odoo", values: { address: `${base}/odoo`, database, apiKey } });
-    expect(await odoo("good-key", "main")).toEqual({ ok: true, message: "Odoo is connected.", address: `${base}/odoo` });
+    expect(await odoo("good-key", "main")).toEqual({ ok: true, message: "Odoo is connected.", address: `${base}/odoo`, odoo: { api: "json2", version: null } });
     expect((await odoo("bad-key", "main")).message).toMatch(/Odoo refused this key/);
-    expect((await odoo("good-key", "other")).message).toMatch(/database name/);
-    const last = seen.filter((item) => item.path.startsWith("/odoo")).at(-1);
+    expect((await odoo("good-key", "other")).message).toBe("Odoo 19.0 answered, but not for this database. Check the database name.");
+    const last = seen.filter((item) => item.path === "/odoo/json/2/product.template/search_count").at(-1);
     expect(last).toMatchObject({ authorization: "bearer good-key", database: "other" });
+  });
+
+  it("adapts to an older Odoo: finds its version, asks for the login it needs, and connects on the older API", async () => {
+    const odoo = (values: { database?: string; apiKey?: string; login?: string }) =>
+      local.test({ system: "odoo", values: { address: `${base}/old/`, database: values.database ?? "main", apiKey: values.apiKey ?? "good-key", ...(values.login ? { login: values.login } : {}) } });
+
+    // Without a login the test says exactly what is missing, and has not tried to sign in.
+    const needsLogin = await odoo({});
+    expect(needsLogin).toEqual({ ok: false, message: "This is Odoo 17.0. For Odoo 18 or older we also need the login email of the user the key belongs to. Add it and test again." });
+    expect(legacy.map((call) => call.method)).not.toContain("authenticate");
+
+    expect(await odoo({ login: "owner@example.test" })).toEqual({ ok: true, message: "Odoo 17.0 is connected.", address: `${base}/old`, odoo: { api: "jsonrpc", version: "17.0" } });
+    // It only read: one sign-in, one count of products.
+    expect(legacy.at(-1)).toEqual({ method: "execute_kw", args: ["main", 7, "good-key", "product.template", "search_count", [[]]] });
+
+    expect((await odoo({ login: "someone@example.test" })).message).toBe("Odoo 17.0 refused these details. Check the login email and that the key was copied in full.");
+    expect((await odoo({ login: "owner@example.test", apiKey: "bad-key" })).message).toMatch(/refused these details/);
+    expect((await odoo({ login: "owner@example.test", database: "other" })).message).toBe("Odoo 17.0 did not accept this database. Check the database name.");
+    expect((await odoo({ login: "owner@example.test", apiKey: "limited-key" })).message).toMatch(/may not see products/);
+  });
+
+  it("says so when the address is not an Odoo at all", async () => {
+    const outcome = await local.test({ system: "odoo", values: { address: `${base}/blog`, database: "main", apiKey: "good-key", login: "owner@example.test" } });
+    expect(outcome).toEqual({ ok: false, message: "We reached the address, but did not find Odoo there. Check the address is the one your Odoo opens at." });
+  });
+
+  it("remembers which Odoo API a store answered on, and keeps the login encrypted with the key", async () => {
+    const live = await createTestServer({ tester: local });
+    try {
+      const { browser, tenantId } = await live.addClient("owner@example.test", { connected: false });
+      const connect = (login?: string) => browser.post("/api/store/connections").send({ system: "odoo", values: { address: `${base}/old`, database: "main", apiKey: "good-key", ...(login ? { login } : {}) } });
+      expect((await connect().expect(200)).body).toMatchObject({ ok: false, message: expect.stringContaining("login email") });
+      expect((await live.store.tenants.get(tenantId))!.connections.odoo).toMatchObject({ state: "error", api: null, secret: null });
+
+      expect((await connect(" owner@example.test ").expect(200)).body).toEqual({ ok: true, message: "Odoo 17.0 is connected." });
+      const stored = (await live.store.tenants.get(tenantId))!.connections.odoo;
+      expect(stored).toMatchObject({ state: "connected", address: `${base}/old`, database: "main", api: "jsonrpc", version: "17.0" });
+      expect(JSON.stringify(stored)).not.toMatch(/good-key|owner@example\.test/);
+      expect(JSON.parse(open(live.ctx.config.credentialsKey, stored.secret!, `${tenantId}:odoo`))).toEqual({ database: "main", apiKey: "good-key", login: "owner@example.test" });
+      expect(JSON.stringify((await browser.get("/api/store")).body)).not.toMatch(/good-key|jsonrpc/);
+    } finally {
+      await live.close();
+    }
   });
 
   it("refuses to call an address on the server's own network, before making any request", async () => {

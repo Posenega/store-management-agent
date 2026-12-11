@@ -184,9 +184,15 @@ real agents exist.
   and never sent back to the browser or written to the log. If that key is
   lost, clients have to connect again.
 - **Connection tests only read.** WooCommerce is asked for one product and the
-  category list; Odoo (JSON-2 API, Odoo 19 or later) is asked how many
-  products it has. The address a client types must be a public https address:
-  the server refuses to call its own network.
+  category list; Odoo is asked how many products it has. The address a client
+  types must be a public https address: the server refuses to call its own
+  network.
+- **Any Odoo version.** Clients run different versions, so the Odoo test finds
+  out which one it is talking to. Odoo 19 and later are reached on the JSON-2
+  API with the key alone. Older ones are reached on the JSON-RPC API, which
+  also needs the user's login email; the test asks for it only when it is
+  needed. Which API a store answered on is saved with the connection, for the
+  Catalog agent to use.
 - **Files.** Uploads are checked on the server (type, size, count; photos by
   their content, not their name), written once, and never changed. They are
   on disk under `STORAGE_DIR` today, behind an interface an object store can

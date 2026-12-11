@@ -42,6 +42,12 @@ export interface OdooConnectionInput {
   address: string;
   database: string;
   apiKey: string;
+  /**
+   * The login (email) of the user the key belongs to. Odoo 18 and older need
+   * it; Odoo 19 and later do not. Which Odoo a client runs is found out by the
+   * connection test, not asked.
+   */
+  login?: string;
 }
 
 /** What the client types to connect WooCommerce. */

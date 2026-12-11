@@ -76,6 +76,12 @@ export async function connect(ctx: Context, tenantId: string, input: ConnectionI
     values[field] = value.trim();
   }
 
+  // Optional: the login that Odoo 18 and older need alongside the key.
+  if (system === "odoo" && typeof raw.login === "string" && raw.login.trim()) {
+    if (raw.login.length > 500) return { ok: false, message: "One of these values is too long to be right. Check what was pasted." };
+    values.login = raw.login.trim();
+  }
+
   const tenant = await requireTenant(ctx, tenantId);
   const outcome = await ctx.tester.test({ system, values } as unknown as ConnectionInput);
   const checkedAt = ctx.now().toISOString();
@@ -92,7 +98,15 @@ export async function connect(ctx: Context, tenantId: string, input: ConnectionI
   const changes: Partial<TenantRecord> = {
     connections: {
       ...tenant.connections,
-      [system]: { state: "connected", address: outcome.address ?? values.address, database: system === "odoo" ? values.database : null, secret, checkedAt },
+      [system]: {
+        state: "connected",
+        address: outcome.address ?? values.address,
+        database: system === "odoo" ? values.database : null,
+        api: outcome.odoo?.api ?? null,
+        version: outcome.odoo?.version ?? null,
+        secret,
+        checkedAt,
+      },
     },
   };
   if (outcome.categories && outcome.categories.length > 0) changes.categories = outcome.categories;

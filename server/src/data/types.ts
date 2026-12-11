@@ -15,6 +15,14 @@ export interface ConnectionRecord {
   address: string | null;
   /** Odoo only: the database name. */
   database: string | null;
+  /**
+   * Odoo only: which of Odoo's APIs this one answers on, found by the
+   * connection test. "json2" is Odoo 19 and later; "jsonrpc" is the older API.
+   * Whatever writes to Odoo later uses the same one.
+   */
+  api: "json2" | "jsonrpc" | null;
+  /** Odoo only: the version it reported, such as "17.0", when it said. */
+  version: string | null;
   /** The keys, encrypted with the server's credentials key. Null until connected. */
   secret: string | null;
   checkedAt: string | null;
@@ -222,4 +230,4 @@ export interface DataStore {
   close(): Promise<void>;
 }
 
-export const emptyConnection = (): ConnectionRecord => ({ state: "not-connected", address: null, database: null, secret: null, checkedAt: null });
+export const emptyConnection = (): ConnectionRecord => ({ state: "not-connected", address: null, database: null, api: null, version: null, secret: null, checkedAt: null });
