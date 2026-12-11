@@ -121,6 +121,17 @@ describe.each(stores)("data store: $name", ({ open }) => {
     expect(await store.tenants.update("nobody", { name: "x" })).toBeNull();
   });
 
+  it("keeps the AI model a store picked, and leaves a store that never picked as it was", async () => {
+    await store.tenants.insert(tenant("ai1"));
+    await store.tenants.insert({ ...tenant("ai2"), ai: { provider: null } });
+    expect((await store.tenants.get("ai1"))?.ai ?? null).toBeNull();
+    expect((await store.tenants.update("ai1", { ai: { provider: "openai" } }))?.ai).toEqual({ provider: "openai" });
+    expect((await store.tenants.get("ai1"))?.ai).toEqual({ provider: "openai" });
+    expect((await store.tenants.update("ai1", { ai: { provider: null } }))?.ai).toEqual({ provider: null });
+    expect((await store.tenants.get("ai2"))?.ai).toEqual({ provider: null });
+    expect((await store.tenants.get("ai1"))?.name).toBe("Store ai1");
+  });
+
   it("allows one account per email", async () => {
     const user = { id: "u1", email: "owner@example.test", passwordHash: "hash", role: "client" as const, tenantId: "t1", createdAt: iso() };
     await store.users.insert(user);
@@ -229,6 +240,14 @@ describe.each(stores)("data store: $name", ({ open }) => {
     await store.events.insertMany([]);
     expect((await store.events.listByTenant("t1")).map((item) => item.costUsd)).toEqual([0.04, 0.09]);
     expect((await store.events.listAll()).length).toBe(3);
+  });
+
+  it("keeps the model and token counts of a model call, and adds none to a call without them", async () => {
+    const base = { jobId: "j1", tenantId: "tokens", runId: "r1", agent: "intake", kind: "model", at: iso() } as const;
+    const counted: UsageEvent = { ...base, eventId: "tok1", provider: "Claude (Anthropic)", costUsd: 0.0123, model: "claude-sonnet-5-5", inputTokens: 4100, outputTokens: 410 };
+    const plain: UsageEvent = { ...base, eventId: "tok2", provider: "Simulated model", costUsd: 0.04 };
+    await store.events.insertMany([counted, plain]);
+    expect(await store.events.listByTenant("tokens")).toEqual([counted, plain]);
   });
 
   it("keeps each decision a client made", async () => {

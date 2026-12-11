@@ -131,13 +131,19 @@ export function StoresPage() {
                                 <span className="text-sm tabular-nums">
                                   {productsUsed} of {productsPerMonth} <span className="text-muted">· {planName}</span>
                                 </span>
-                                <button type="button" className={linkButton} onClick={() => setPlanFor(store.tenantId)} aria-label={`Change plan for ${store.name}`}>
+                                <button type="button" className={linkButton} onClick={() => setPlanFor(store.tenantId)} aria-label={`Change plan${store.ai.options.length > 0 ? " and AI model" : ""} for ${store.name}`}>
                                   Change
                                 </button>
                               </div>
                               <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-canvas">
                                 <div className={cx("h-full rounded-full", share >= 1 ? "bg-bad-700" : share >= 0.8 ? "bg-wait-700" : "bg-brand-600")} style={{ width: `${share * 100}%` }} />
                               </div>
+                              {store.ai.using && (
+                                <span className="text-[13px] text-muted">
+                                  AI: {store.ai.using.label}
+                                  {store.ai.choice === null ? ", the default" : ""}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className={`${td} text-right tabular-nums`}>{mine.length}</td>

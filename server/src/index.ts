@@ -13,6 +13,9 @@ const { ctx, orchestrator } = await createRuntime(config).catch((error: unknown)
   process.exit(1);
 });
 for (const warning of config.warnings) ctx.logger.warn(warning);
+const providers = ctx.models.all();
+if (providers.length === 0) ctx.logger.warn("No AI model key is set, so every agent is simulated. See server/.env.example to switch one on.");
+else ctx.logger.info(`Reading product files is real. Models: ${providers.map((provider) => `${provider.label} (${provider.model})`).join(", ")}. Default: ${ctx.models.describe(null).using?.label}. The other agents are simulated.`);
 if (config.dataStore === "memory") ctx.logger.warn("DATA_STORE is memory. Everything is forgotten when the server stops.");
 ctx.logger.info("The agents are simulated. No model, image tool, Odoo or website is contacted by a job.");
 

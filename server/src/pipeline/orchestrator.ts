@@ -8,14 +8,14 @@
 // state, which makes a step safe to run again: if a worker dies half-way, the
 // next one picks the job up from the state it was last saved in.
 
-import type { AgentName, AgentRun } from "../../../shared/domain";
+import type { AgentName, AgentRun, UsageEvent } from "../../../shared/domain";
 import type { JobStatus } from "../../../shared/product-schema";
 import type { DataStore, JobRecord, TaskRecord } from "../data/types";
 import { newId } from "../ids";
 import { move } from "../jobs/service";
 import type { Logger } from "../logger";
 import type { FileStorage } from "../storage/storage";
-import { AGENT_STEP, AgentError, type Agents, type ImageOutput, type Meter } from "./agents";
+import { AGENT_STEP, AgentError, type Agents, type Charge, type ImageOutput, type Meter } from "./agents";
 
 /** The statuses in which the agents, not the client, have the next move. */
 export const WORK_STATUSES: JobStatus[] = ["uploaded", "extracting", "creating", "qa", "publishing"];
@@ -55,6 +55,15 @@ interface Deps {
   now: () => Date;
 }
 
+/** The model and token counts of a charge, when it has them, as a usage event keeps them. */
+function tokens(charge: Charge): Pick<UsageEvent, "model" | "inputTokens" | "outputTokens"> {
+  return {
+    ...(charge.model ? { model: charge.model } : {}),
+    ...(charge.inputTokens !== undefined ? { inputTokens: charge.inputTokens } : {}),
+    ...(charge.outputTokens !== undefined ? { outputTokens: charge.outputTokens } : {}),
+  };
+}
+
 export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOptions> = {}) {
   const { store, files, agents, logger } = deps;
   const options = { ...DEFAULTS, ...overrides };
@@ -89,7 +98,7 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
     await store.runs.insert(run);
     let calls = 0;
     const meter: Meter = (charge) =>
-      store.events.insertMany([{ eventId: `${run.runId}-e${++calls}`, jobId: job.jobId, tenantId: job.tenantId, runId: run.runId, agent, provider: charge.provider, kind: charge.kind, costUsd: charge.usd, at: iso() }]);
+      store.events.insertMany([{ eventId: `${run.runId}-e${++calls}`, jobId: job.jobId, tenantId: job.tenantId, runId: run.runId, agent, provider: charge.provider, kind: charge.kind, costUsd: charge.usd, at: iso(), ...tokens(charge) }]);
     // An agent that never answers must not hold the job for ever: after the time limit the run fails and is tried again.
     const limit = new AbortController();
     let timer: NodeJS.Timeout | undefined;
@@ -155,8 +164,10 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
       }
 
       case "extracting": {
+        const tenant = await store.tenants.get(job.tenantId);
+        if (!tenant) throw new AgentError("This product's store could not be found.", { permanent: true });
         const productFile = job.productFileAssetId ? await store.assets.get(job.productFileAssetId) : null;
-        const result = await runAgent(job, "intake", (meter, signal) => agents.intake({ job, productFile }, meter, signal));
+        const result = await runAgent(job, "intake", (meter, signal) => agents.intake({ job, store: tenant, productFile }, meter, signal));
         for (const [key, value] of Object.entries(result.identity)) {
           if (value !== undefined) Object.assign(job.identity, { [key]: value });
         }
