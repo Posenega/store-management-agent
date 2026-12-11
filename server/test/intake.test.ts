@@ -11,7 +11,7 @@ import { MAX_TEXT_CHARS, readProductFile } from "../src/agents/intake/readFile";
 import { checkAnswer, INTAKE_SCHEMA, toIntakeResult } from "../src/agents/intake/schema";
 import { ModelError } from "../src/models/types";
 import { AgentError } from "../src/pipeline/agents";
-import { answer, BATH_STEP, docx, fakeProvider, xlsx, type Reply } from "./fixtures";
+import { answer, BATH_STEP, docx, fact, fakeProvider, xlsx, type Reply } from "./fixtures";
 import { createTestServer, PDF, upload, type TestServer } from "./helpers";
 
 let server: TestServer;
@@ -118,8 +118,8 @@ describe("what the model is asked", () => {
     expect(problems).toEqual([]);
     // A complete answer passes the check; one with a field missing or of the wrong kind does not.
     expect(checkAnswer(BATH_STEP)).not.toBeNull();
-    expect(checkAnswer({ ...BATH_STEP, name: "Bath Step" })).toBeNull();
-    const { capacity: _dropped, ...partial } = BATH_STEP;
+    expect(checkAnswer({ ...BATH_STEP, name: { value: "Bath Step" } })).toBeNull();
+    const { facts: _dropped, ...partial } = BATH_STEP;
     expect(checkAnswer(partial)).toBeNull();
     expect(checkAnswer("Here you go!")).toBeNull();
   });
@@ -141,18 +141,53 @@ describe("turning the answer into product facts", () => {
   });
 
   it("never converts a price: one in another currency becomes a question", () => {
-    const euros = map({ price: { amount: "45", currency: "EUR", page: 1, quote: "45 €" } });
+    const euros = map({ priceAmount: "45", priceCurrency: "EUR" });
     expect(euros.identity.price).toBeNull();
     expect(euros.questions).toEqual([{ field: "price", question: "Your file gives the price as 45 EUR. What is the price in US dollars?", blocking: false }]);
-    expect(map({ price: { amount: "1,250.00", currency: "usd", page: 1, quote: "" } }).identity.price).toBe(1250);
-    expect(map({ price: { amount: "about fifty", currency: "USD", page: 1, quote: "" } }).identity.price).toBeNull();
-    expect(map({ price: { amount: "-5", currency: "USD", page: 1, quote: "" } }).identity.price).toBeNull();
-    expect(map({ price: { amount: "60", currency: "", page: 1, quote: "" } }).questions[0].question).toBe("Your file gives the price as 60 with no currency. What is the price in US dollars?");
+    expect(map({ priceAmount: "1,250.00", priceCurrency: "usd" }).identity.price).toBe(1250);
+    expect(map({ priceAmount: "about fifty", priceCurrency: "USD" }).identity.price).toBeNull();
+    expect(map({ priceAmount: "-5", priceCurrency: "USD" }).identity.price).toBeNull();
+    expect(map({ priceAmount: "60", priceCurrency: "" }).questions[0].question).toBe("Your file gives the price as 60 with no currency. What is the price in US dollars?");
+  });
+
+  it("sorts the flat list of facts into the product's fields", () => {
+    const result = map({
+      facts: [
+        fact("brand", "Novafield"),
+        fact("brand", "Another Brand"),
+        fact("colour", "White"),
+        fact("colour", "Blue"),
+        fact("care", "Keep dry."),
+        fact("safety", "Keep out of reach of children."),
+        fact("intended_user", "Caregivers"),
+        fact("adjustment", "Height 70 to 90 cm"),
+        fact("warranty", "2 years"),
+        fact("weight", "1.2 kg"),
+        fact("box_item", "Screws", 1, "8 screws", "8"),
+        fact("box_item", "Manual", 1, "a manual", "one"),
+        fact("spec", "China", 3, "Made in China", "Country of origin"),
+        fact("spec", "A value with no name"),
+        fact("opinion", "It is the best."),
+        fact("care", "   "),
+      ],
+    });
+    // A single-valued fact keeps its first statement.
+    expect(result.facts.brand?.value).toBe("Novafield");
+    expect(result.facts.colours.map((item) => item.value)).toEqual(["White", "Blue"]);
+    expect(result.facts.care.map((item) => item.value)).toEqual(["Keep dry."]);
+    expect(result.facts.safety[0].value).toBe("Keep out of reach of children.");
+    expect(result.facts.intendedUsers[0].value).toBe("Caregivers");
+    expect(result.facts.adjustments[0].value).toBe("Height 70 to 90 cm");
+    expect([result.facts.warranty?.value, result.facts.weight?.value]).toEqual(["2 years", "1.2 kg"]);
+    expect(result.facts.boxContents.map((item) => item.value)).toEqual([{ qty: 8, item: "Screws" }, { qty: 1, item: "Manual" }]);
+    // A specification needs a name. A kind that is not on the list is dropped.
+    expect(result.facts.specs).toEqual([{ label: "Country of origin", value: "China", source: { file: "sheet.pdf", page: 3, quote: "Made in China" } }]);
+    expect(JSON.stringify(result)).not.toContain("the best");
   });
 
   it("records versions of a product as options and variants", () => {
     const result = map({
-      name: { value: "Grab Bar", page: 1, quote: "Grab Bar" },
+      name: "Grab Bar",
       options: [{ name: "Length", values: ["30 cm", "45 cm", "45 cm", " "] }],
       variants: [
         { sku: "GB-30", choices: [{ option: "Length", value: "30 cm" }], priceAmount: "19", priceCurrency: "USD", dimensions: "30 cm", weight: "", capacity: "" },
@@ -172,9 +207,11 @@ describe("turning the answer into product facts", () => {
 
   it("tidies what comes back, and keeps a runaway answer within bounds", () => {
     const result = map({
-      name: { value: `  Bath \n  Step  ${"x".repeat(400)}`, page: 0, quote: "" },
-      materials: Array.from({ length: 80 }, (_unused, index) => ({ value: `Material ${index}`, page: -3, quote: "q".repeat(900) })),
-      boxContents: [{ qty: 0, item: "Step", page: 1.5, quote: "" }, { qty: 2, item: " ", page: 1, quote: "" }],
+      name: `  Bath \n  Step  ${"x".repeat(400)}`,
+      facts: [
+        ...Array.from({ length: 80 }, (_unused, index) => fact("material", `Material ${index}`, -3, "q".repeat(900))),
+        fact("box_item", "Step", 1.5, "", "0"),
+      ],
       questions: Array.from({ length: 30 }, (_unused, index) => ({ field: "", question: `Question ${index}?` })),
     });
     expect(result.identity.name).toHaveLength(200);
@@ -225,7 +262,7 @@ describe("reading a product file for real", () => {
   });
 
   it("stops and asks when the file does not name the product, offering the file's own name", async () => {
-    const { send, read, browser } = await start([answer({ capacity: { value: "190 kg", page: 1, quote: "190 kg" } })]);
+    const { send, read, browser } = await start([answer({ facts: [fact("capacity", "190 kg")] })]);
     const { jobId } = await send();
     await server.orchestrator.drain();
     let job = await read(jobId);

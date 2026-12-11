@@ -57,48 +57,29 @@ export function xlsx(sheetName: string, rows: (string | number)[][]): Buffer {
   );
 }
 
-const none = { value: "", page: 0, quote: "" };
-const said = (value: string, page = 1, quote = value) => ({ value, page, quote });
+/** One fact as a model reports it. */
+export const fact = (kind: string, value: string, page = 1, quote = value, label = "") => ({ kind, label, value, page, quote });
 
 /** A complete answer from a model, as the Intake agent asks for it. Pass only what differs from an empty one. */
 export function answer(changes: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    readable: "yes",
-    name: none,
-    sku: none,
-    price: { amount: "", currency: "", page: 0, quote: "" },
-    options: [],
-    variants: [],
-    summary: none,
-    brand: none,
-    materials: [],
-    dimensions: none,
-    weight: none,
-    capacity: none,
-    adjustments: [],
-    colours: [],
-    boxContents: [],
-    warranty: none,
-    care: [],
-    safety: [],
-    intendedUsers: [],
-    specs: [],
-    questions: [],
-    ...changes,
-  };
+  return { readable: "yes", name: "", sku: "", priceAmount: "", priceCurrency: "", facts: [], options: [], variants: [], questions: [], ...changes };
 }
 
 /** What a model would say about the made-up bath step used across the tests. */
 export const BATH_STEP = answer({
-  name: said("Bath Step, Non-Slip", 1, "BATH STEP non-slip"),
-  sku: said("BS-200"),
-  price: { amount: "49.50", currency: "USD", page: 2, quote: "Price: $49.50" },
-  summary: said("A step that makes it easier to get into a bath."),
-  materials: [said("Polypropylene"), said("Rubber feet")],
-  dimensions: said("40 x 35 x 10 cm"),
-  capacity: said("190 kg", 2, "Maximum user weight 190 kg"),
-  boxContents: [{ qty: 1, item: "Bath step", page: 2, quote: "1 x bath step" }],
-  specs: [{ label: "Surface", value: "Textured", page: 1, quote: "textured surface" }],
+  name: "Bath Step, Non-Slip",
+  sku: "BS-200",
+  priceAmount: "49.50",
+  priceCurrency: "USD",
+  facts: [
+    fact("summary", "A step that makes it easier to get into a bath."),
+    fact("material", "Polypropylene"),
+    fact("material", "Rubber feet"),
+    fact("dimensions", "40 x 35 x 10 cm"),
+    fact("capacity", "190 kg", 2, "Maximum user weight 190 kg"),
+    fact("box_item", "Bath step", 2, "1 x bath step", "1"),
+    fact("spec", "Textured", 1, "textured surface", "Surface"),
+  ],
   questions: [{ field: "warranty", question: "How long is the warranty?" }],
 });
 

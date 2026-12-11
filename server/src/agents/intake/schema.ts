@@ -22,24 +22,32 @@ const object = (properties: Record<string, JsonSchema>, description?: string): J
 const text = (description: string): JsonSchema => ({ type: "string", description });
 const list = (items: JsonSchema, description: string): JsonSchema => ({ type: "array", description, items });
 
-const WHERE = {
-  page: { type: "integer", description: "The page of the document this is on, counting from 1. 0 if the document has no pages." },
-  quote: text("The exact words from the document that state this, at most 25 words, in the document's own language. Empty if value is empty."),
-};
-const fact = (description: string): JsonSchema => object({ value: text(description), ...WHERE });
-const facts = (description: string): JsonSchema => list(fact("One item."), description);
+/** The kinds of fact the model can report. One flat list keeps the answer's shape small. */
+export const FACT_KINDS = ["summary", "brand", "material", "dimensions", "weight", "capacity", "adjustment", "colour", "box_item", "warranty", "care", "safety", "intended_user", "spec"] as const;
+export type FactKind = (typeof FACT_KINDS)[number];
 
+// Kept deliberately small. Anthropic's API refused a richer shape (one object
+// per field) on 2026-12-11 with "The compiled grammar is too large".
 export const INTAKE_SCHEMA: JsonSchema = object({
   readable: { type: "string", enum: ["yes", "partly", "no"], description: '"no" if the document is not about a product or cannot be read at all. "partly" if some of it is unreadable.' },
-  name: fact("The product's name as the document gives it. Empty if the document does not name the product."),
-  sku: fact("The product's own code, SKU or model number, exactly as written. Empty if none is given."),
-  price: object(
-    {
-      amount: text('The price as a plain number, such as "49.50". Empty if no price is given.'),
-      currency: text('The currency as a three-letter code, such as "USD", "EUR" or "LBP". Empty if no price is given or the currency is not stated.'),
-      ...WHERE,
-    },
-    "The selling price of the product, if the document gives one.",
+  name: text("The product's name as the document gives it. Empty if the document does not name the product."),
+  sku: text("The product's own code, SKU or model number, exactly as written. Empty if none is given."),
+  priceAmount: text('The selling price as a plain number, such as "49.50". Empty if no price is given.'),
+  priceCurrency: text('The price\'s currency as a three-letter code, such as "USD", "EUR" or "LBP". Empty if no price is given or the currency is not stated.'),
+  facts: list(
+    object({
+      kind: {
+        type: "string",
+        enum: [...FACT_KINDS],
+        description:
+          "What the fact is. summary: what the product is and what it is for, in one or two sentences (once). brand: the brand or manufacturer (once). material: what it is made of. dimensions: overall size (once). weight: the product's own weight (once). capacity: maximum user weight, load or volume (once). adjustment: something that adjusts, with its range. colour: a colour it comes in. box_item: one thing in the box. warranty: the warranty (once). care: a cleaning or care instruction. safety: a warning or safety instruction. intended_user: who the document says it is for. spec: any other stated specification or feature.",
+      },
+      label: text('For kind "spec": the name of the specification or feature. For kind "box_item": how many, as a number. Otherwise empty.'),
+      value: text("The fact itself, in English, with numbers and units as the document writes them."),
+      page: { type: "integer", description: "The page of the document this is on, counting from 1. 0 if the document has no pages." },
+      quote: text("The exact words from the document that state this, at most 25 words, in the document's own language."),
+    }),
+    "Every fact the document states about the product, one entry each. Several entries may share a kind unless it is marked (once).",
   ),
   options: list(
     object({ name: text('What varies, such as "Colour" or "Size".'), values: list({ type: "string" }, "Each value on offer.") }),
@@ -57,20 +65,6 @@ export const INTAKE_SCHEMA: JsonSchema = object({
     }),
     "One entry per version the document lists. Empty for a product with one version.",
   ),
-  summary: fact("What the product is and what it is for, in one or two sentences, using only what the document says."),
-  brand: fact("The brand or manufacturer."),
-  materials: facts("What it is made of."),
-  dimensions: fact("Overall size, with units as written."),
-  weight: fact("The product's own weight, with units as written."),
-  capacity: fact("Maximum user weight, load or volume, with units as written."),
-  adjustments: facts("Anything that adjusts, with its range, such as a height range."),
-  colours: facts("Colours it comes in."),
-  boxContents: list(object({ qty: { type: "integer", description: "How many. 1 if not stated." }, item: text("The item."), ...WHERE }), "What is in the box."),
-  warranty: fact("The warranty, as stated."),
-  care: facts("Cleaning and care instructions."),
-  safety: facts("Warnings and safety instructions."),
-  intendedUsers: facts("Who the document says it is for."),
-  specs: list(object({ label: text("The name of the specification."), value: text("Its value."), ...WHERE }), "Any other stated specification that has no field above."),
   questions: list(
     object({
       field: text('The field the question is about, such as "price" or "capacity".'),
@@ -83,31 +77,17 @@ export const INTAKE_SCHEMA: JsonSchema = object({
 // ----- Checking the answer -----
 
 const str = z.string();
-const where = { page: z.number(), quote: str };
-const factShape = z.object({ value: str, ...where });
 const answerShape = z.object({
   readable: str,
-  name: factShape,
-  sku: factShape,
-  price: z.object({ amount: str, currency: str, ...where }),
+  name: str,
+  sku: str,
+  priceAmount: str,
+  priceCurrency: str,
+  facts: z.array(z.object({ kind: str, label: str, value: str, page: z.number(), quote: str })),
   options: z.array(z.object({ name: str, values: z.array(str) })),
   variants: z.array(
     z.object({ sku: str, choices: z.array(z.object({ option: str, value: str })), priceAmount: str, priceCurrency: str, dimensions: str, weight: str, capacity: str }),
   ),
-  summary: factShape,
-  brand: factShape,
-  materials: z.array(factShape),
-  dimensions: factShape,
-  weight: factShape,
-  capacity: factShape,
-  adjustments: z.array(factShape),
-  colours: z.array(factShape),
-  boxContents: z.array(z.object({ qty: z.number(), item: str, ...where })),
-  warranty: factShape,
-  care: z.array(factShape),
-  safety: z.array(factShape),
-  intendedUsers: z.array(factShape),
-  specs: z.array(z.object({ label: str, value: str, ...where })),
   questions: z.array(z.object({ field: str, question: str })),
 });
 export type IntakeAnswer = z.infer<typeof answerShape>;
@@ -132,18 +112,29 @@ function amount(textValue: string): number | null {
 }
 const isUsd = (currency: string) => /^(usd|us\$|\$|us dollars?|dollars?)$/i.test(clean(currency));
 
+const ONCE: Partial<Record<FactKind, "summary" | "brand" | "dimensions" | "weight" | "capacity" | "warranty">> = {
+  summary: "summary",
+  brand: "brand",
+  dimensions: "dimensions",
+  weight: "weight",
+  capacity: "capacity",
+  warranty: "warranty",
+};
+const MANY: Partial<Record<FactKind, "materials" | "adjustments" | "colours" | "care" | "safety" | "intendedUsers">> = {
+  material: "materials",
+  adjustment: "adjustments",
+  colour: "colours",
+  care: "care",
+  safety: "safety",
+  intended_user: "intendedUsers",
+};
+
 export function toIntakeResult(answer: IntakeAnswer, filename: string): IntakeResult {
   const source = (item: { page: number; quote: string }): SourceRef => ({
     file: filename,
     ...(Number.isInteger(item.page) && item.page > 0 ? { page: item.page } : {}),
     ...(clean(item.quote) ? { quote: clean(item.quote, 300) } : {}),
   });
-  const one = (item: { value: string; page: number; quote: string }): Fact | null => (clean(item.value) ? { value: clean(item.value), source: source(item) } : null);
-  const many = (items: { value: string; page: number; quote: string }[]): Fact[] =>
-    items
-      .slice(0, MAX_ITEMS)
-      .map(one)
-      .filter((item): item is Fact => item !== null);
 
   const questions: IntakeResult["questions"] = [];
   const ask = (field: string, question: string) => {
@@ -152,10 +143,10 @@ export function toIntakeResult(answer: IntakeAnswer, filename: string): IntakeRe
 
   // Prices are in USD only. A price in another currency is not converted: the client is asked.
   let price: number | null = null;
-  const stated = amount(answer.price.amount);
+  const stated = amount(answer.priceAmount);
   if (stated !== null) {
-    if (isUsd(answer.price.currency)) price = stated;
-    else ask("price", `Your file gives the price as ${clean(answer.price.amount, 20)} ${clean(answer.price.currency, 12) || "with no currency"}. What is the price in US dollars?`);
+    if (isUsd(answer.priceCurrency)) price = stated;
+    else ask("price", `Your file gives the price as ${clean(answer.priceAmount, 20)} ${clean(answer.priceCurrency, 12) || "with no currency"}. What is the price in US dollars?`);
   }
 
   const options = answer.options
@@ -180,38 +171,51 @@ export function toIntakeResult(answer: IntakeAnswer, filename: string): IntakeRe
 
   const identity: Partial<ProductIdentity> = {
     // An empty name is passed on as empty: a product the file does not name waits for the client.
-    name: clean(answer.name.value, 200),
+    name: clean(answer.name, 200),
     price,
     productType: variable ? "variable" : "simple",
     options: variable ? options : [],
     variants: variable ? variants : [],
-    ...(clean(answer.sku.value) ? { sku: clean(answer.sku.value, 80) } : {}),
+    ...(clean(answer.sku) ? { sku: clean(answer.sku, 80) } : {}),
   };
-
-  const specs: SpecRow[] = answer.specs
-    .slice(0, MAX_ITEMS)
-    .filter((row) => clean(row.label) && clean(row.value))
-    .map((row) => ({ label: clean(row.label, 120), value: clean(row.value), source: source(row) }));
 
   const facts: ProductFacts = {
-    summary: one(answer.summary),
-    brand: one(answer.brand),
-    materials: many(answer.materials),
-    dimensions: one(answer.dimensions),
-    weight: one(answer.weight),
-    capacity: one(answer.capacity),
-    adjustments: many(answer.adjustments),
-    colours: many(answer.colours),
-    boxContents: answer.boxContents
-      .slice(0, MAX_ITEMS)
-      .filter((item) => clean(item.item))
-      .map((item) => ({ value: { qty: Number.isInteger(item.qty) && item.qty > 0 && item.qty < 10_000 ? item.qty : 1, item: clean(item.item, 200) }, source: source(item) })),
-    warranty: one(answer.warranty),
-    care: many(answer.care),
-    safety: many(answer.safety),
-    intendedUsers: many(answer.intendedUsers),
-    specs,
+    summary: null,
+    brand: null,
+    materials: [],
+    dimensions: null,
+    weight: null,
+    capacity: null,
+    adjustments: [],
+    colours: [],
+    boxContents: [],
+    warranty: null,
+    care: [],
+    safety: [],
+    intendedUsers: [],
+    specs: [],
   };
+  for (const item of answer.facts.slice(0, 200)) {
+    const value = clean(item.value);
+    if (!value) continue;
+    const kind = item.kind as FactKind;
+    const fact: Fact = { value, source: source(item) };
+    const once = ONCE[kind];
+    const many = MANY[kind];
+    if (once) {
+      // The first statement of a single-valued fact is kept. The model is told to ask about a second, different one.
+      facts[once] ??= fact;
+    } else if (many) {
+      if (facts[many].length < MAX_ITEMS) facts[many].push(fact);
+    } else if (kind === "box_item") {
+      const qty = Number.parseInt(clean(item.label), 10);
+      if (facts.boxContents.length < MAX_ITEMS) facts.boxContents.push({ value: { qty: qty > 0 && qty < 10_000 ? qty : 1, item: value.slice(0, 200) }, source: source(item) });
+    } else if (kind === "spec") {
+      const row: SpecRow = { label: clean(item.label, 120), value, source: source(item) };
+      if (row.label && facts.specs.length < MAX_ITEMS) facts.specs.push(row);
+    }
+    // A kind that is not on the list is dropped: the shape was not followed.
+  }
 
   for (const item of answer.questions.slice(0, 8)) ask(item.field, item.question);
   return { identity, facts, questions };

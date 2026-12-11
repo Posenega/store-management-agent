@@ -100,6 +100,38 @@ describe("Claude", () => {
     });
   });
 
+  it("puts the answer's shape into the instructions when the API finds it too large to enforce", async () => {
+    const tooLarge = { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools." } } };
+    const fenced = { ...good, content: [{ type: "text", text: 'Here it is:\n```json\n{"name":"Bath Step"}\n```' }] };
+    replies.push(tooLarge, { status: 200, body: fenced }, { status: 200, body: fenced });
+    const provider = claude();
+    expect(await provider.generate(request())).toEqual({
+      json: { name: "Bath Step" },
+      usage: { inputTokens: 3000, outputTokens: 200 },
+      costUsd: 0.008,
+      note: "The API would not enforce the answer's shape, so the shape was given in the instructions instead.",
+    });
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0].body.output_config).toBeDefined();
+    expect(seen[1].body.output_config).toBeUndefined();
+    expect(seen[1].body.system).toContain("Read the document.");
+    expect(seen[1].body.system).toContain(`It must follow this JSON Schema exactly, with every field present:\n${JSON.stringify(SCHEMA)}`);
+    expect(seen[1].body.messages).toEqual(seen[0].body.messages);
+
+    // The same shape is not offered for enforcing again, so the refused call is not repeated.
+    await provider.generate(request());
+    expect(seen).toHaveLength(3);
+    expect(seen[2].body.output_config).toBeUndefined();
+  });
+
+  it("still fails on any other rejected request, and on a second refusal", async () => {
+    replies.push({ status: 400, body: { error: { message: "Schema is too complex for compilation." } } }, { status: 400, body: { error: { message: "max_tokens is too large" } } });
+    const error = await failure(claude().generate(request()));
+    expect(error).toMatchObject({ kind: "bad-request" });
+    expect(seen).toHaveLength(2);
+  });
+
   it("sends text alone when there is no file", async () => {
     replies.push({ status: 200, body: good });
     await claude().generate(request({ files: [] }));

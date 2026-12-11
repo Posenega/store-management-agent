@@ -40,6 +40,8 @@ export interface ModelResult {
   json: unknown;
   usage: ModelUsage;
   costUsd: number;
+  /** Something the operator should know about how the call went, if anything. */
+  note?: string;
 }
 
 /** USD for one million tokens. */

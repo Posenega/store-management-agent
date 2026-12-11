@@ -19,6 +19,8 @@ export interface Charge {
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
+  /** Something the operator should know about how the call went. Not kept with the usage event. */
+  note?: string;
 }
 
 export type Meter = (charge: Charge) => Promise<void>;

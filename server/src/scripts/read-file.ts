@@ -54,7 +54,8 @@ try {
   const request = await intakeRequest(filename, bytes);
   const result = await readWithModel(provider, request, filename, async (charge) => {
     spent += charge.usd;
-    console.log(`  ${charge.inputTokens} tokens in, ${charge.outputTokens} out, $${charge.usd.toFixed(4)}, ${((Date.now() - started) / 1000).toFixed(1)} s\n`);
+    console.log(`  ${charge.inputTokens} tokens in, ${charge.outputTokens} out, $${charge.usd.toFixed(4)}, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    console.log(charge.note ? `  Note: ${charge.note}\n` : "");
   });
   if (result instanceof ModelError) {
     console.error(`The file could not be read (${result.kind}). The provider said: ${result.message}`);
