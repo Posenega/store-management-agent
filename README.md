@@ -312,19 +312,19 @@ A2). The other agents are simulated, so nothing reaches Odoo or WooCommerce.
 
 Not yet verified, and worth knowing:
 
-- **Only Claude has answered real calls.** `check-models` passed with a real
-  Anthropic key on 2026-12-11 (run by the founder). The first real file then
-  failed: Anthropic's API refused the answer's shape as too large to enforce.
-  The shape was made much smaller, and the Claude adapter now falls back to
-  giving the shape in the instructions if it is refused again. That fix is
-  tested against a stand-in only until `read-file` is run again.
+- **Only Claude has answered real calls**, and only from the command line.
+  On 2026-12-11 the founder ran `check-models` and then `read-file` on a real
+  Novafield Word file with a real Anthropic key. The first try failed
+  (Anthropic refused the answer's shape as too large); with a smaller shape
+  the file was read in 16 seconds for $0.03. Nothing was invented: the
+  missing price, SKU, size, weight, material and warranty came back as
+  questions. One part was filed as a material and three listed features were
+  skipped; the instructions were tightened for both, and that change has not
+  been run for real yet. A real file has not yet gone through the app itself.
 - **OpenAI and Gemini have never been called for real.** Their adapters are
   tested against stand-in servers that answer the way each provider's
   documentation (read on 2026-12-11) says it does. `check-models` with their
   keys is the first real test of each.
-- **The Intake agent has not yet read a real product file to the end.** Its
-  rules are tested with a stand-in model. The step that turns a file into
-  text was run on a real Novafield Word file and read it cleanly.
 - **The whole app on MongoDB.** The MongoDB store passes all its contract
   tests against a real MongoDB (run on 2026-12-11), so every read and write
   it makes is checked. What has not been done is a click-through of the app

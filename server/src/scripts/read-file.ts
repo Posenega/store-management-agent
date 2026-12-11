@@ -92,7 +92,7 @@ try {
   many("Intended users", facts.intendedUsers);
   if (facts.specs.length) {
     console.log("\nOther specifications");
-    for (const row of facts.specs) line(row.label.slice(0, 15), row.value, where(row));
+    for (const row of facts.specs) console.log(`  ${row.label}: ${row.value}${where(row) ? `   [${where(row)}]` : ""}`);
   }
   console.log(`\nQuestions for the client${questions.length ? "" : ": none"}`);
   for (const question of questions) console.log(`  - ${question.question}  (${question.field})`);

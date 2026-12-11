@@ -40,7 +40,7 @@ export const INTAKE_SCHEMA: JsonSchema = object({
         type: "string",
         enum: [...FACT_KINDS],
         description:
-          "What the fact is. summary: what the product is and what it is for, in one or two sentences (once). brand: the brand or manufacturer (once). material: what it is made of. dimensions: overall size (once). weight: the product's own weight (once). capacity: maximum user weight, load or volume (once). adjustment: something that adjusts, with its range. colour: a colour it comes in. box_item: one thing in the box. warranty: the warranty (once). care: a cleaning or care instruction. safety: a warning or safety instruction. intended_user: who the document says it is for. spec: any other stated specification or feature.",
+          "What the fact is. summary: what the product is and what it is for, in one or two sentences (once). brand: the brand or manufacturer (once). material: a substance it is made of, such as plastic or steel (a part of the product, such as a case or a lid, is not a material). dimensions: overall size (once). weight: the product's own weight (once). capacity: maximum user weight, load or volume (once). adjustment: something that adjusts, with its range. colour: a colour it comes in. box_item: one thing in the box. warranty: the warranty (once). care: a cleaning or care instruction. safety: a warning or safety instruction. intended_user: who the document says it is for. spec: any other stated specification or feature.",
       },
       label: text('For kind "spec": the name of the specification or feature. For kind "box_item": how many, as a number. Otherwise empty.'),
       value: text("The fact itself, in English, with numbers and units as the document writes them."),
@@ -129,10 +129,15 @@ const MANY: Partial<Record<FactKind, "materials" | "adjustments" | "colours" | "
   intended_user: "intendedUsers",
 };
 
-export function toIntakeResult(answer: IntakeAnswer, filename: string): IntakeResult {
+/**
+ * `hasPages` is false for a file that was sent as plain text (Word, Excel, CSV,
+ * text): it has no pages the model could see, so any page number it gives is
+ * dropped.
+ */
+export function toIntakeResult(answer: IntakeAnswer, filename: string, hasPages = true): IntakeResult {
   const source = (item: { page: number; quote: string }): SourceRef => ({
     file: filename,
-    ...(Number.isInteger(item.page) && item.page > 0 ? { page: item.page } : {}),
+    ...(hasPages && Number.isInteger(item.page) && item.page > 0 ? { page: item.page } : {}),
     ...(clean(item.quote) ? { quote: clean(item.quote, 300) } : {}),
   });
 

@@ -87,6 +87,7 @@ describe("what the model is asked", () => {
     const plain = await intakeRequest("sheet.txt", SHEET);
     expect(plain.files).toEqual([]);
     expect(plain.text).toContain("<<<DOCUMENT\nBATH STEP non-slip\nModel BS-200");
+    expect(plain.text).toContain("It has no page numbers, so give 0 as the page of every fact.");
     expect(plain.system).toBe(INTAKE_INSTRUCTIONS);
     expect(plain.schema).toBe(INTAKE_SCHEMA);
   });
@@ -246,7 +247,8 @@ describe("reading a product file for real", () => {
     const job = await read(jobId);
     expect(job.status).toBe("awaiting-page-confirmation");
     expect(job.identity).toMatchObject({ name: "Bath Step, Non-Slip", sku: "BS-200", price: 49.5 });
-    expect(job.facts.capacity).toEqual({ value: "190 kg", source: { file: "bath-step.txt", page: 2, quote: "Maximum user weight 190 kg" } });
+    // The file went in as text, which has no pages, so the page the model gave is not kept.
+    expect(job.facts.capacity).toEqual({ value: "190 kg", source: { file: "bath-step.txt", quote: "Maximum user weight 190 kg" } });
     expect(job.questionsForClient).toEqual([{ id: "q-1", field: "warranty", question: "How long is the warranty?", answer: null, blocking: false }]);
 
     // The model was sent the file's text and nothing about the client.
@@ -343,6 +345,14 @@ describe("reading a product file for real", () => {
     await send();
     await server.orchestrator.drain();
     expect(claude.requests[0].files).toEqual([{ filename: "sheet.pdf", contentType: "application/pdf", bytes: PDF }]);
+  });
+
+  it("keeps page numbers for a PDF, which has pages, and drops them for a file sent as text", async () => {
+    const { send, read } = await start([BATH_STEP], { file: "sheet.pdf", bytes: PDF });
+    const { jobId } = await send();
+    await server.orchestrator.drain();
+    expect((await read(jobId)).facts.capacity?.source).toEqual({ file: "sheet.pdf", page: 2, quote: "Maximum user weight 190 kg" });
+    expect(toIntakeResult(checkAnswer(BATH_STEP)!, "sheet.docx", false).facts.capacity?.source).toEqual({ file: "sheet.docx", quote: "Maximum user weight 190 kg" });
   });
 
   it("no longer takes the old .doc and .xls formats at upload", async () => {
