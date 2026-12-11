@@ -15,6 +15,10 @@ export interface Charge {
   kind: UsageEvent["kind"];
   provider: string;
   usd: number;
+  /** For a model call: the exact model and the tokens charged. */
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 export type Meter = (charge: Charge) => Promise<void>;
@@ -57,7 +61,7 @@ export type QaResult = { ok: true } | { ok: false; redo: "page" | "images"; note
  * it calls, so the work is actually dropped.
  */
 export interface Agents {
-  intake(input: { job: JobRecord; productFile: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<IntakeResult>;
+  intake(input: { job: JobRecord; store: TenantRecord; productFile: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<IntakeResult>;
   /** Writes the page. `note` is the client's (or QA's) request when this is a rewrite. */
   content(input: { job: JobRecord; store: TenantRecord; note: string | null }, meter: Meter, signal?: AbortSignal): Promise<{ page: PageSpec }>;
   /** Makes the image set, or with `imageFile` redoes that one image. */

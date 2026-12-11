@@ -129,7 +129,7 @@ describe("the operator's Stores screen", () => {
 
   it("changes a plan and shows the new cap in the list", async () => {
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Change plan for Sample Home Care Store" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change plan and AI model for Sample Home Care Store" }));
     expect(field("Plan name").value).toBe("Starter");
     expect(field("Products per month").value).toBe("30");
     expect(within(dialog()).getByText(/8 products have been started this month/)).toBeTruthy();
@@ -138,9 +138,30 @@ describe("the operator's Stores screen", () => {
     expect(within(dialog()).getByText(/cannot start a new product until next month/)).toBeTruthy();
     type("Plan name", "Growth");
     type("Products per month", "120");
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Save plan" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(row(/Sample Home Care Store/).textContent).toContain("8 of 120 · Growth"));
+    // The model was left alone.
+    expect(row(/Sample Home Care Store/).textContent).toContain("AI: Claude (Anthropic), the default");
+  });
+
+  it("shows each store's AI model, and sets one for a client who asked", async () => {
+    show();
+    // One sample client picked a model themselves; the other is on the default.
+    await waitFor(() => expect(row(/Sample Corner Pharmacy/).textContent).toMatch(/AI: GPT \(OpenAI\)(?!, the default)/));
+    fireEvent.click(screen.getByRole("button", { name: "Change plan and AI model for Sample Home Care Store" }));
+    expect(within(dialog()).getByRole("heading", { name: "Plan and AI model: Sample Home Care Store" })).toBeTruthy();
+    const select = within(dialog()).getByLabelText("AI model") as HTMLSelectElement;
+    expect([...select.options].map((option) => option.textContent)).toEqual(["Default (now Claude (Anthropic))", "Claude (Anthropic)", "GPT (OpenAI)", "Gemini (Google)"]);
+    expect(select.value).toBe("");
+
+    fireEvent.change(select, { target: { value: "gemini" } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(row(/Sample Home Care Store/).textContent).toMatch(/AI: Gemini \(Google\)(?!, the default)/));
+    // The plan was left alone.
+    expect(row(/Sample Home Care Store/).textContent).toContain("8 of 30 · Starter");
+    expect((await holder.api.operator.listStores()).find((store) => store.tenantId === "tenant-sample")?.ai.choice).toBe("gemini");
   });
 });

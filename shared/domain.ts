@@ -35,6 +35,31 @@ export interface Store {
   setupComplete: boolean;
   /** The shop's product categories. A client profile setting, read from the store. */
   categories: string[];
+  /** Which AI model the agents use for this store. */
+  ai: StoreAi;
+}
+
+/** The AI model providers the agents can work with. */
+export type AiProviderId = "claude" | "openai" | "gemini";
+
+export interface AiOption {
+  id: AiProviderId;
+  /** A name a client recognises, such as "Claude (Anthropic)". */
+  label: string;
+}
+
+/**
+ * A store's AI model. The client may pick one of the providers the operator
+ * has switched on, or leave the choice to the operator. Keys and costs are the
+ * operator's and never appear here.
+ */
+export interface StoreAi {
+  /** What the store picked. Null means "choose for me". */
+  choice: AiProviderId | null;
+  /** The providers that can be picked. Empty while the agents are simulated. */
+  options: AiOption[];
+  /** The one the agents use for this store right now. Null while the agents are simulated. */
+  using: AiOption | null;
 }
 
 /** What the client types to connect Odoo. Sent once, stored encrypted by the server. */
@@ -105,6 +130,10 @@ export interface UsageEvent {
   kind: "model" | "image";
   costUsd: number;
   at: string;
+  /** For a model call: the exact model, and the tokens it was charged for. */
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 /** One product as the operator sees it, across every store. */
@@ -130,6 +159,7 @@ export interface StoreSummary {
   plan: PlanUsage;
   /** The store owner's account: whether they have set their password yet, or are still only invited. */
   owner: StoreOwner;
+  ai: StoreAi;
 }
 
 export interface StoreOwner {
@@ -170,8 +200,10 @@ export interface SampleAccount {
 export interface ApiInfo {
   /** "mock": everything is invented in the browser. "server": a real server keeps the data. */
   data: "mock" | "server";
-  /** "simulated": the agents' work is stand-in text and pictures. "live": real agents. */
-  agents: "simulated" | "live";
+  /** "simulated": the agents' work is stand-in text and pictures. "partly": some agents are real. "live": all are. */
+  agents: "simulated" | "partly" | "live";
+  /** The agents that do real work. The others are simulated. */
+  liveAgents: AgentName[];
   /** Present only on sample data or on a developer's own machine. Empty otherwise. */
   sampleAccounts: SampleAccount[];
   /** A sample invitation to open, when there is one. */

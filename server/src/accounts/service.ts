@@ -100,6 +100,8 @@ export async function createStoreWithInvite(ctx: Context, input: Partial<NewStor
     setupComplete: false,
     categories: [],
     plan,
+    // No pick yet: the store uses the operator's default model until its owner chooses one.
+    ai: { provider: null },
     createdAt: ctx.now().toISOString(),
   });
   return issueInvite(ctx, tenantId, email);

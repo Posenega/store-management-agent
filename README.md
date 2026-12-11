@@ -9,9 +9,11 @@ Stack: MongoDB, Express, React, Node (MERN), with TypeScript and Tailwind.
 
 **What is real and what is not, today.** The web app and the server are real:
 accounts, stores, uploads, the job rules, the queue and the two confirmations
-all work. The **agents are simulated**: no file is read, no model or image
-tool is called, and nothing is written to Odoo or the website. That is
-Phase 4. The app says "simulated" wherever this shows.
+all work. Of the agents, **one is real when you give the server a model key:
+the Intake agent, which reads the product file**. The others are simulated:
+the page text and the images are stand-ins, and nothing is written to Odoo or
+the website. Without a key every agent is simulated. The app says which, on
+every screen.
 
 ## Run it
 
@@ -53,6 +55,40 @@ The same can be done from a terminal:
 
 Connecting Odoo or WooCommerce on this path makes a real, read-only test call
 to the address the client types.
+
+### AI models
+
+Reading the product file is done by an AI model. Three providers are
+supported: Claude (Anthropic), GPT (OpenAI) and Gemini (Google). A provider is
+switched on by putting its key in `server/.env`; the file explains each line.
+You pay the provider for every call.
+
+```bash
+npm --prefix server run check-models                          # one tiny paid call per key: does it work?
+npm --prefix server run read-file -- ~/Desktop/product.pdf    # run the Intake agent on a file and print what it read
+npm --prefix server run read-file -- ~/Desktop/product.pdf openai   # the same, with a chosen provider
+```
+
+Each store uses one provider. Its owner picks it under Settings, AI model, or
+leaves it on "Choose for me", which is your default (`AI_DEFAULT_PROVIDER`).
+You can set it for them from the Stores screen. Clients see the providers'
+names only: never a key, a model name or a price. The pick applies to
+products started after it is made.
+
+What the Intake agent does with a file:
+
+- A PDF is sent to the model as it is, so scans and tables are read too.
+  Word (.docx), Excel (.xlsx), CSV and text files are turned into plain text
+  on the server first. The old .doc and .xls formats are refused at upload.
+- The model is told to record only what the file states, with the page and
+  the exact words for each fact, and to leave everything else empty. What a
+  shop needs but the file lacks comes back as questions for the client.
+- A file that does not name its product stops and asks the client. A price in
+  another currency is never converted: the client is asked for the USD price.
+- Each call is recorded with its model, its tokens and its cost, including
+  calls that failed after the provider charged for them.
+- The client's file goes to the one provider their store uses, and to nobody
+  else. Photos are not sent to any model yet.
 
 ### Checks
 
@@ -154,7 +190,10 @@ server/                 The API and the workers (Express, TypeScript)
     pipeline/
       orchestrator.ts   The fixed state machine and the queue worker
       agents.ts         What the orchestrator asks of each agent
-      simulatedAgents.ts  The stand-ins used until Phase 4
+      createAgents.ts   Which agents are real (Intake, with a model key) and which are stand-ins
+      simulatedAgents.ts  The stand-ins for the agents not built yet
+    agents/intake/      The Intake agent: reading the file, its instructions, checking the answer
+    models/             One interface for model calls; Claude, OpenAI and Gemini behind it; prices
     connections/        Odoo and WooCommerce tests, and the guard on outside calls
     crypto/             Encryption of the clients' keys
     storage/            Where files are kept, and the checks on uploads
@@ -162,7 +201,7 @@ server/                 The API and the workers (Express, TypeScript)
       types.ts          The records, and the one interface for reading and writing them
       mongo/            MongoDB, through Mongoose
       memory.ts         The same interface in memory, for tests and for dev:full
-    scripts/            seed (operator account), invite (add a client)
+    scripts/            seed (operator account), invite (add a client), check-models, read-file
   test/                 Run with npm test
 scripts/dev.mjs         Starts server and web app together
 ```
@@ -175,8 +214,9 @@ of them knows where it comes from. With `VITE_API_URL` set (the `dev:full` and
 `api` is the mock: invented products held in the browser.
 
 The app asks the API what it is talking to (`getInfo`) and labels the result:
-"Sample data" on the mock, "The agents are simulated" on the server until the
-real agents exist.
+"Sample data" on the mock; on the server, "The agents are simulated" with no
+model key, and with one, that the file is really read while the rest is still
+simulated.
 
 ## The server
 
@@ -266,10 +306,21 @@ object store for files, backups).
 
 Phases 1 and 2 (the web app on sample data) are done. Phase 3 (the server) is
 built: sign-in, stores, uploads, the job API, the queue and orchestrator, the
-usage cap, connection tests, and the web app wired to it. The agents are
-simulated until Phase 4, so nothing reaches a model, Odoo or WooCommerce.
+usage cap, connection tests, and the web app wired to it. Phase 4 has
+started: the model providers and the Intake agent are built (tasks A1 and
+A2). The other agents are simulated, so nothing reaches Odoo or WooCommerce.
 
 Not yet verified, and worth knowing:
+
+- **No model has answered a real call yet.** The three provider adapters are
+  tested against stand-in servers that answer the way each provider's
+  documentation (read on 2026-12-11) says it does. From the build machine,
+  Anthropic's API was reached and refused a made-up key as expected; OpenAI
+  and Google could not be reached at all. `npm --prefix server run
+  check-models` with real keys is the first real test of each.
+- **The Intake agent has not read a real product file.** Its rules are tested
+  with a stand-in model. How well a real model follows them on a real
+  supplier sheet is not known: `read-file` shows it for one file.
 
 - **The whole app on MongoDB.** The MongoDB store passes all its contract
   tests against a real MongoDB (run on 2026-12-11), so every read and write

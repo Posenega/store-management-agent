@@ -3,7 +3,7 @@
 // real one, and in-memory (./memory), used by the tests and for a quick look
 // without a database. The same contract tests run against both.
 
-import type { AgentRun, ConnectedSystem, ConnectionState, Role, UsageEvent } from "../../../shared/domain";
+import type { AgentRun, AiProviderId, ConnectedSystem, ConnectionState, Role, UsageEvent } from "../../../shared/domain";
 import type { Job, JobStatus, ProductImage, SourcePhoto } from "../../../shared/product-schema";
 
 // ---------- Records ----------
@@ -39,6 +39,8 @@ export interface TenantRecord {
   setupComplete: boolean;
   categories: string[];
   plan: { name: string; productsPerMonth: number };
+  /** The model provider the store picked. Null or absent: the operator's default is used. */
+  ai?: { provider: AiProviderId | null } | null;
   createdAt: string;
 }
 

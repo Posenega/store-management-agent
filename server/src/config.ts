@@ -2,6 +2,9 @@
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import type { AiProviderId } from "../../shared/domain";
+import { DEFAULT_MODEL, KNOWN_PRICES } from "./models/prices";
+import type { AiSettings } from "./models/registry";
 
 const flag = z
   .enum(["true", "false"])
@@ -22,7 +25,50 @@ const schema = z.object({
   SIMULATE_CONNECTIONS: flag,
   DEMO_ACCOUNTS: flag,
   WORKERS: z.coerce.number().int().min(0).max(16).default(2),
+  // One key per model provider. A provider with a key is switched on.
+  ANTHROPIC_API_KEY: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  CLAUDE_MODEL: z.string().optional(),
+  OPENAI_MODEL: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
+  // "input,output" in USD per million tokens. Needed only for a model the server has no price for.
+  CLAUDE_PRICE: z.string().optional(),
+  OPENAI_PRICE: z.string().optional(),
+  GEMINI_PRICE: z.string().optional(),
+  // An empty line in .env means "not set".
+  AI_DEFAULT_PROVIDER: z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? undefined : value), z.enum(["claude", "openai", "gemini"]).optional()),
 });
+
+const AI_ENV: Record<AiProviderId, { key: "ANTHROPIC_API_KEY" | "OPENAI_API_KEY" | "GEMINI_API_KEY"; model: "CLAUDE_MODEL" | "OPENAI_MODEL" | "GEMINI_MODEL"; price: "CLAUDE_PRICE" | "OPENAI_PRICE" | "GEMINI_PRICE" }> = {
+  claude: { key: "ANTHROPIC_API_KEY", model: "CLAUDE_MODEL", price: "CLAUDE_PRICE" },
+  openai: { key: "OPENAI_API_KEY", model: "OPENAI_MODEL", price: "OPENAI_PRICE" },
+  gemini: { key: "GEMINI_API_KEY", model: "GEMINI_MODEL", price: "GEMINI_PRICE" },
+};
+
+/** Reads the model providers that have a key, with the model and price each will use. */
+function loadAi(parsed: z.infer<typeof schema>): AiSettings {
+  const providers: AiSettings["providers"] = {};
+  for (const id of ["claude", "openai", "gemini"] as const) {
+    const names = AI_ENV[id];
+    const apiKey = parsed[names.key]?.trim();
+    if (!apiKey) continue;
+    const model = parsed[names.model]?.trim() || DEFAULT_MODEL[id];
+    const typed = parsed[names.price]?.trim();
+    let price = KNOWN_PRICES[id][model];
+    if (typed) {
+      const [input, output] = typed.split(",").map((part) => Number(part.trim()));
+      if (!(input >= 0) || !(output >= 0)) throw new Error(`${names.price} must be two numbers, "input,output", in USD per million tokens. For example: ${names.price}=2,10`);
+      price = { input, output };
+    }
+    // A model with no price would be counted as free, and every cost shown would be wrong.
+    if (!price) throw new Error(`There is no price on record for the model "${model}". Set ${names.price}=input,output (USD per million tokens) so its cost can be counted.`);
+    providers[id] = { apiKey, model, price };
+  }
+  const wanted = parsed.AI_DEFAULT_PROVIDER;
+  if (wanted && !providers[wanted]) throw new Error(`AI_DEFAULT_PROVIDER is "${wanted}", but ${AI_ENV[wanted].key} is not set.`);
+  return { providers, defaultProvider: wanted ?? (Object.keys(providers)[0] as AiProviderId | undefined) ?? null };
+}
 
 export interface Config {
   env: "development" | "test" | "production";
@@ -43,6 +89,8 @@ export interface Config {
   demoAccounts: boolean;
   /** How many jobs this process moves forward at once. Zero means it only serves the API. */
   workers: number;
+  /** The model providers that have a key. With none, every agent is simulated. Holds secrets: never log it. */
+  ai: AiSettings;
   /** Things the person starting the server should read. */
   warnings: string[];
 }
@@ -94,6 +142,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     simulateConnections: parsed.SIMULATE_CONNECTIONS,
     demoAccounts: parsed.DEMO_ACCOUNTS,
     workers: parsed.WORKERS,
+    ai: loadAi(parsed),
     warnings,
   };
 }
