@@ -57,8 +57,8 @@ MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:mongo
 
 The last line runs the data-store tests against a real MongoDB. It only ever
 uses a database of its own, `store_agent_contract_test`, which it empties
-first; it does not touch any other database. **Run it once on a machine with
-MongoDB:** the MongoDB half of the server was written without one to test on.
+first; it does not touch any other database. Run it again after any change to
+`server/src/data/`.
 
 ## Try the flow
 
@@ -263,10 +263,11 @@ simulated until Phase 4, so nothing reaches a model, Odoo or WooCommerce.
 
 Not yet verified, and worth knowing:
 
-- **MongoDB.** The MongoDB store has not been run against a MongoDB server.
-  Its schemas are checked offline against every record a real flow produces,
-  and the in-memory store passes the contract tests. Run `npm run test:mongo`
-  (see Checks) to close this.
+- **The whole app on MongoDB.** The MongoDB store passes all its contract
+  tests against a real MongoDB (run on 2026-12-11), so every read and write
+  it makes is checked. What has not been done is a click-through of the app
+  with `npm run dev:mongo`; the browser walkthrough was run on the in-memory
+  store.
 - **Real Odoo and WooCommerce.** The connection tests pass against stand-in
   servers that answer the way the real ones are documented to. They have not
   been pointed at a real store.
