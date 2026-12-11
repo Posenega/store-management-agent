@@ -276,10 +276,6 @@ Not yet verified, and worth knowing:
   it makes is checked. What has not been done is a click-through of the app
   with `npm run dev:mongo`; the browser walkthrough was run on the in-memory
   store.
-- **Three data-store methods added on 2026-12-11** (listing accounts, listing
-  unused invitations, cancelling a store's invitations). They pass on the
-  in-memory store. Their MongoDB versions have not been run yet:
-  `MONGODB_URI=mongodb://127.0.0.1:27017 npm run test:mongo` checks them.
 - **Real Odoo and WooCommerce.** The connection tests pass against stand-in
   servers that answer the way the real ones are documented to. They have not
   been pointed at a real store.
