@@ -319,8 +319,10 @@ Not yet verified, and worth knowing:
   the file was read in 16 seconds for $0.03. Nothing was invented: the
   missing price, SKU, size, weight, material and warranty came back as
   questions. One part was filed as a material and three listed features were
-  skipped; the instructions were tightened for both, and that change has not
-  been run for real yet. A real file has not yet gone through the app itself.
+  skipped; the instructions were tightened for both, and a further real run
+  confirmed the fix (every table row and feature recorded, $0.035). That is
+  one file, of one kind: no PDF has been read for real, and a real file has
+  not yet gone through the app itself.
 - **OpenAI and Gemini have never been called for real.** Their adapters are
   tested against stand-in servers that answer the way each provider's
   documentation (read on 2026-12-11) says it does. `check-models` with their
