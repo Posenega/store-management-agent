@@ -15,6 +15,9 @@ interface Props {
   onJob: (job: Job) => void;
 }
 
+/** The request sent when the client only wants their saved answers written into the page. */
+export const ANSWERS_NOTE = "Add my answers to the questions to the page, where they belong. Leave the rest of the page as it is.";
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.");
 
 /** The first of the client's two confirmations: check the details, read the page, confirm or ask for changes. */
@@ -66,6 +69,8 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
   };
 
   const openQuestions = job.questionsForClient.filter((question) => !question.blocking && question.answer === null);
+  // Answers given after the page was written. They are saved, but the page does not use them yet.
+  const waitingAnswers = job.questionsForClient.filter((question) => !question.blocking && question.answer !== null && !question.onPage);
   const categoryOptions = categories.includes(category) ? categories : [category, ...categories];
 
   return (
@@ -90,7 +95,9 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
             />
             <SelectField label="Category" value={category} onChange={(e) => (setCategory(e.target.value), edited())}>
               {categoryOptions.map((option) => (
-                <option key={option}>{option}</option>
+                <option key={option} value={option}>
+                  {option || "No category yet"}
+                </option>
               ))}
             </SelectField>
 
@@ -127,6 +134,30 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
             {openQuestions.map((question) => (
               <QuestionForm key={question.id} jobId={job.jobId} questionId={question.id} question={question.question} onJob={onJob} />
             ))}
+          </Card>
+        )}
+
+        {waitingAnswers.length > 0 && (
+          <Card className="flex flex-col gap-3 p-5">
+            <div>
+              <h2 className="text-lg font-semibold">{waitingAnswers.length === 1 ? "Your answer is saved" : "Your answers are saved"}</h2>
+              <p className="text-sm text-muted">
+                {waitingAnswers.length === 1 ? "The page was written before you gave it." : `The page was written before you gave these ${waitingAnswers.length} answers.`} Update the page to include{" "}
+                {waitingAnswers.length === 1 ? "it" : "them"}.
+              </p>
+            </div>
+            <ul className="flex flex-col gap-2 text-sm">
+              {waitingAnswers.map((question) => (
+                <li key={question.id}>
+                  <span className="text-muted">{question.question}</span>
+                  <br />
+                  <span className="font-medium">{question.answer}</span>
+                </li>
+              ))}
+            </ul>
+            <Button variant="secondary" disabled={busy} onClick={() => run(() => api.requestChanges(job.jobId, "page", ANSWERS_NOTE))}>
+              Update the page with my answers
+            </Button>
           </Card>
         )}
 

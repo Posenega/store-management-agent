@@ -83,28 +83,71 @@ export const BATH_STEP = answer({
   questions: [{ field: "warranty", question: "How long is the warranty?" }],
 });
 
+const item = (text: string, title = "", icon = "") => ({ icon, title, text });
+const block = (section: string, type: string, text = "", items: ReturnType<typeof item>[] = []) => ({ section, type, text, items });
+
+/** A complete page from a model, as the Content agent asks for it. Pass only what differs. */
+export function pageAnswer(changes: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    slug: "bath-step-non-slip",
+    category: "Bathroom Safety",
+    tags: ["bath step", "Bathroom Safety", "bath step"],
+    tagline: "A steadier step in",
+    shortText: "A non-slip step that makes it easier to get into a bath.",
+    shortBullets: ["<strong>Supports up to 190 kg</strong>", "<strong>Textured surface</strong> for grip."],
+    blocks: [
+      block("description", "h2", "A steadier step in"),
+      block("description", "lead", "The <strong>Bath Step</strong> is a bath step that makes it easier to get into a bath."),
+      block("description", "h3", "Key features"),
+      block("description", "cards", "", [item("Holds up to <strong>190 kg</strong>.", "Strong and steady", "weight"), item("A textured surface.", "Sure footing", "grip")]),
+      block("description", "note", "<strong>Good to know:</strong> the maximum user weight is 190 kg."),
+      block("tab1", "h3", "Technical specifications"),
+      block("tab1", "spec", "", [item("40 x 35 x 10 cm", "Dimensions"), item("<strong>190 kg</strong>", "Maximum user weight")]),
+      block("tab1", "box", "", [item("Bath step", "1")]),
+      block("tab2", "warn", "Safety", [item("Do not exceed 190 kg.")]),
+    ],
+    tab1Title: "Specifications",
+    tab2Title: "Care & Safety",
+    seoTitle: "Bath Step, Non-Slip | Test Store",
+    seoDescription: "A non-slip bath step with a textured surface that makes it easier to get into a bath. Supports up to 190 kg.",
+    keywords: ["bath step", "bath stool"],
+    reused: [],
+    ...changes,
+  };
+}
+export const pageBlock = block;
+export const pageItem = item;
+
 export type Reply = Record<string, unknown> | ModelError | ((request: ModelRequest) => Record<string, unknown> | ModelError);
 
 /**
- * A stand-in provider. It answers with the replies it is given, in order, and
- * repeats the last one. It keeps every request it was sent.
+ * A stand-in provider. It answers requests to read a file with `replies`, in
+ * order, repeating the last one, and requests to write a page with
+ * `options.pages` the same way. It keeps every request it was sent.
  */
-export function fakeProvider(id: AiProviderId, replies: Reply[], options: { usage?: ModelUsage; price?: ModelPrice } = {}) {
+export function fakeProvider(id: AiProviderId, replies: Reply[], options: { usage?: ModelUsage; price?: ModelPrice; pages?: Reply[] } = {}) {
   const usage = options.usage ?? { inputTokens: 4000, outputTokens: 500 };
   const price = options.price ?? { input: 2, output: 10 };
+  const pages = options.pages ?? [pageAnswer()];
+  /** Requests to read a file. */
   const requests: ModelRequest[] = [];
+  /** Requests to write a page. */
+  const pageRequests: ModelRequest[] = [];
   const provider: ModelProvider = {
     id,
     label: { claude: "Claude (Anthropic)", openai: "GPT (OpenAI)", gemini: "Gemini (Google)" }[id],
     model: `${id}-test-model`,
     price,
     async generate(request) {
-      requests.push(request);
-      const next = replies[Math.min(requests.length - 1, replies.length - 1)];
+      const forPage = request.schemaName === "product_page";
+      const seen = forPage ? pageRequests : requests;
+      const queue = forPage ? pages : replies;
+      seen.push(request);
+      const next = queue[Math.min(seen.length - 1, queue.length - 1)];
       const reply = typeof next === "function" ? next(request) : next;
       if (reply instanceof ModelError) throw reply;
       return { json: reply, usage, costUsd: costOf(usage, price) };
     },
   };
-  return { provider, requests, usage, costUsd: costOf(usage, price) };
+  return { provider, requests, pageRequests, usage, costUsd: costOf(usage, price) };
 }

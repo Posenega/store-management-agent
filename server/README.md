@@ -11,6 +11,7 @@ npm run seed -- you@example.com                 # create the operator account
 npm run invite -- client@example.com "Store" 30 # add a client from a terminal (the Stores screen does the same)
 npm run check-models                            # one tiny paid call per AI model key: does it work?
 npm run read-file -- /path/to/product.pdf       # run the Intake agent on a file and print what it read
+npm run write-page -- /path/to/product.docx     # read the file, then write its page, and print the page
 npm test             # all tests
 npm run test:mongo   # the data-store tests against MongoDB (set MONGODB_URI)
 ```

@@ -62,10 +62,16 @@ export type QaResult = { ok: true } | { ok: false; redo: "page" | "images"; note
  * waiting for it (it took too long). A real agent should pass it to whatever
  * it calls, so the work is actually dropped.
  */
+export interface ContentResult {
+  page: PageSpec;
+  /** Things on the page the client is asked to check. Never blocking. */
+  questions?: IntakeResult["questions"];
+}
+
 export interface Agents {
   intake(input: { job: JobRecord; store: TenantRecord; productFile: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<IntakeResult>;
   /** Writes the page. `note` is the client's (or QA's) request when this is a rewrite. */
-  content(input: { job: JobRecord; store: TenantRecord; note: string | null }, meter: Meter, signal?: AbortSignal): Promise<{ page: PageSpec }>;
+  content(input: { job: JobRecord; store: TenantRecord; note: string | null; productFile?: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<ContentResult>;
   /** Makes the image set, or with `imageFile` redoes that one image. */
   image(input: { job: JobRecord; note: string | null; imageFile?: string }, meter: Meter, signal?: AbortSignal): Promise<{ images: ImageOutput[] }>;
   qa(input: { job: JobRecord }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;

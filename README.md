@@ -9,11 +9,12 @@ Stack: MongoDB, Express, React, Node (MERN), with TypeScript and Tailwind.
 
 **What is real and what is not, today.** The web app and the server are real:
 accounts, stores, uploads, the job rules, the queue and the two confirmations
-all work. Of the agents, **one is real when you give the server a model key:
-the Intake agent, which reads the product file**. The others are simulated:
-the page text and the images are stand-ins, and nothing is written to Odoo or
-the website. Without a key every agent is simulated. The app says which, on
-every screen.
+all work. Of the agents, **two are real when you give the server a model key:
+the Intake agent, which reads the product file, and the Content agent, which
+writes the page**. The others are simulated: the images are stand-ins, the
+quality check passes everything, and nothing is written to Odoo or the
+website. Without a key every agent is simulated. The app says which, on every
+screen.
 
 ## Run it
 
@@ -58,7 +59,7 @@ to the address the client types.
 
 ### AI models
 
-Reading the product file is done by an AI model. Three providers are
+Reading the product file and writing the page are done by an AI model. Three providers are
 supported: Claude (Anthropic), GPT (OpenAI) and Gemini (Google). A provider is
 switched on by putting its key in `server/.env`; the file explains each line.
 You pay the provider for every call.
@@ -67,6 +68,8 @@ You pay the provider for every call.
 npm --prefix server run check-models                          # one tiny paid call per key: does it work?
 npm --prefix server run read-file -- ~/Desktop/product.pdf    # run the Intake agent on a file and print what it read
 npm --prefix server run read-file -- ~/Desktop/product.pdf openai   # the same, with a chosen provider
+npm --prefix server run write-page -- ~/Desktop/product.docx  # read the file, then write its page, and print the page
+npm --prefix server run write-page -- ~/Desktop/product.docx claude "Store name" "Rewrite the short description."
 ```
 
 Each store uses one provider. Its owner picks it under Settings, AI model, or
@@ -89,6 +92,29 @@ What the Intake agent does with a file:
   calls that failed after the provider charged for them.
 - The client's file goes to the one provider their store uses, and to nobody
   else. Photos are not sent to any model yet.
+
+What the Content agent does:
+
+- It writes the whole page (short description, description, the two tabs,
+  slug, category, tags and the search fields) from three things: the facts
+  the Intake agent recorded, the client's answers, and the client's document.
+- It may only say what those sources say. It is told never to add a typical
+  value, convert a unit or promise a health result.
+- **The client's own wording is used as written** where the document already
+  holds usable copy, such as a short description or a tagline. The client can
+  still ask for any part to be written again ("Ask for changes").
+- After the model answers, code that uses no model checks every number on
+  the page against the sources. A number no source states sends the page back
+  once for correction. If it is still there, the client is asked to check it.
+  This catches invented numbers only: an invented claim in words is the QA
+  agent's job, and that agent is not built yet.
+- The model's text is cleaned before it is stored: only `<strong>` and `<em>`
+  survive, the category must be one of the store's own, and lengths are cut
+  to fit.
+- An answer the client gives after the page was written is saved, and the
+  page-confirmation screen offers "Update the page with my answers".
+- What is not there yet: the writing rules are general ones. A store's own
+  house rules (Novafield's, for example) wait for the client profile, task A9.
 
 ### Checks
 
@@ -190,9 +216,11 @@ server/                 The API and the workers (Express, TypeScript)
     pipeline/
       orchestrator.ts   The fixed state machine and the queue worker
       agents.ts         What the orchestrator asks of each agent
-      createAgents.ts   Which agents are real (Intake, with a model key) and which are stand-ins
+      createAgents.ts   Which agents are real (Intake and Content, with a model key) and which are stand-ins
       simulatedAgents.ts  The stand-ins for the agents not built yet
     agents/intake/      The Intake agent: reading the file, its instructions, checking the answer
+    agents/content/     The Content agent: its instructions, the page a model returns, cleaning it
+    agents/checks.ts    Checks that use no model: numbers on a page that no source states
     models/             One interface for model calls; Claude, OpenAI and Gemini behind it; prices
     connections/        Odoo and WooCommerce tests, and the guard on outside calls
     crypto/             Encryption of the clients' keys
@@ -201,7 +229,7 @@ server/                 The API and the workers (Express, TypeScript)
       types.ts          The records, and the one interface for reading and writing them
       mongo/            MongoDB, through Mongoose
       memory.ts         The same interface in memory, for tests and for dev:full
-    scripts/            seed (operator account), invite (add a client), check-models, read-file
+    scripts/            seed (operator account), invite (add a client), check-models, read-file, write-page
   test/                 Run with npm test
 scripts/dev.mjs         Starts server and web app together
 ```
@@ -215,8 +243,8 @@ of them knows where it comes from. With `VITE_API_URL` set (the `dev:full` and
 
 The app asks the API what it is talking to (`getInfo`) and labels the result:
 "Sample data" on the mock; on the server, "The agents are simulated" with no
-model key, and with one, that the file is really read while the rest is still
-simulated.
+model key, and with one, that the file is really read and the page really
+written while the rest is still simulated.
 
 ## The server
 
@@ -307,10 +335,16 @@ object store for files, backups).
 Phases 1 and 2 (the web app on sample data) are done. Phase 3 (the server) is
 built: sign-in, stores, uploads, the job API, the queue and orchestrator, the
 usage cap, connection tests, and the web app wired to it. Phase 4 has
-started: the model providers and the Intake agent are built (tasks A1 and
-A2). The other agents are simulated, so nothing reaches Odoo or WooCommerce.
+started: the model providers, the Intake agent and the Content agent are
+built (tasks A1, A2 and A4). The other agents are simulated, so nothing
+reaches Odoo or WooCommerce.
 
 Not yet verified, and worth knowing:
+
+- **The Content agent has never written a page with a real model.** It is
+  tested with stand-in models only. `write-page` on a real file is its first
+  real test, and the place to judge the writing itself, which no automated
+  test can.
 
 - **Only Claude has answered real calls**, and only from the command line.
   On 2026-12-11 the founder ran `check-models` and then `read-file` on a real

@@ -33,9 +33,12 @@ export function simulationNote(info: ApiInfo | null): { label: string; detail: s
   if (!info) return null;
   if (info.data === "mock") return { label: "Sample data", detail: "Sample data. Nothing here reaches a real store." };
   if (info.agents === "simulated") return { label: "Simulated agents", detail: "The agents are simulated. Nothing here reaches a real store." };
-  // Some agents are real, the rest are stand-ins. Today that means the file is really read, and nothing else is.
+  // Some agents are real, the rest are stand-ins.
   if (info.agents === "partly") {
-    return { label: "Partly simulated", detail: "Your file is really read. The page, the images and publishing are still simulated. Nothing here reaches a real store." };
+    const detail = info.liveAgents.includes("content")
+      ? "Your file is really read and the page is really written. The images, the checks and publishing are still simulated."
+      : "Your file is really read. The page, the images and publishing are still simulated.";
+    return { label: "Partly simulated", detail: `${detail} Nothing here reaches a real store.` };
   }
   return null;
 }
