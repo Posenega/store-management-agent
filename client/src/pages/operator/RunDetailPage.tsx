@@ -12,9 +12,23 @@ import type { UsageEvent } from "../../types/domain";
 /** "Image tool, 4 calls" reads better than the same call listed four times. */
 function paidCalls(events: UsageEvent[]): string {
   if (events.length === 0) return "None";
-  const byProvider = new Map<string, number>();
-  for (const event of events) byProvider.set(event.provider, (byProvider.get(event.provider) ?? 0) + 1);
-  return [...byProvider.entries()].map(([provider, count]) => `${provider}, ${count} ${count === 1 ? "call" : "calls"}`).join("; ");
+  const byProvider = new Map<string, { calls: number; tokensIn: number; tokensOut: number; counted: boolean }>();
+  for (const event of events) {
+    // A real model call names its model and its tokens. A simulated one has neither.
+    const name = event.model ? `${event.provider} (${event.model})` : event.provider;
+    const sum = byProvider.get(name) ?? { calls: 0, tokensIn: 0, tokensOut: 0, counted: false };
+    sum.calls++;
+    if (event.inputTokens !== undefined && event.outputTokens !== undefined) {
+      sum.tokensIn += event.inputTokens;
+      sum.tokensOut += event.outputTokens;
+      sum.counted = true;
+    }
+    byProvider.set(name, sum);
+  }
+  const number = (value: number) => value.toLocaleString("en-US");
+  return [...byProvider.entries()]
+    .map(([name, sum]) => `${name}, ${sum.calls} ${sum.calls === 1 ? "call" : "calls"}${sum.counted ? `, ${number(sum.tokensIn)} tokens in and ${number(sum.tokensOut)} out` : ""}`)
+    .join("; ");
 }
 
 /** One product's history: each agent's work in order, with how long it took and what it cost. */

@@ -134,6 +134,23 @@ describe("operator", () => {
     await expect(api.operator.addStore({ email: "x@example.test", storeName: "", planName: "Starter", productsPerMonth: 30 })).rejects.toMatchObject({ code: "not-allowed" });
   });
 
+  it("lets a client pick the AI model, or leave it to us, and lets the operator set it for them", async () => {
+    const api = fresh(OWNER);
+    expect((await api.getStore()).ai).toMatchObject({ choice: null, using: { id: "claude" } });
+    expect((await api.getStore()).ai.options.map((option) => option.id)).toEqual(["claude", "openai", "gemini"]);
+    expect((await api.setAiProvider("gemini")).ai).toMatchObject({ choice: "gemini", using: { id: "gemini", label: "Gemini (Google)" } });
+    expect((await api.setAiProvider(null)).ai).toMatchObject({ choice: null, using: { id: "claude" } });
+    await expect(api.setAiProvider("llama" as never)).rejects.toThrow("Choose one of the AI models on offer.");
+    await expect(api.operator.setAiProvider("tenant-sample", "openai")).rejects.toMatchObject({ code: "not-allowed" });
+
+    await api.signOut();
+    await api.signIn(OPERATOR, "sample-password");
+    expect((await api.operator.setAiProvider("tenant-sample", "openai")).ai).toMatchObject({ choice: "openai", using: { id: "openai" } });
+    await expect(api.operator.setAiProvider("tenant-missing", "openai")).rejects.toMatchObject({ code: "not-found" });
+    // The other sample store keeps its own pick.
+    expect((await api.operator.listStores()).map((store) => [store.tenantId, store.ai.choice])).toEqual([["tenant-sample", "openai"], ["tenant-pharmacy", "openai"], ["tenant-new", null]]);
+  });
+
   it("reports costs that are exactly the sum of the usage events", async () => {
     const client = fresh(OWNER);
     const created = await client.createJob({ productFile: productFile(), photos: [photo()], imageMode: "generate" });

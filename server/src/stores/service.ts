@@ -1,7 +1,7 @@
 // A client's store: its profile, its connections to Odoo and WooCommerce, and
 // how much of its plan is used.
 
-import type { ConnectedSystem, ConnectionInput, ConnectionResult, PlanUsage, Store, StoreSummary } from "../../../shared/domain";
+import type { AiProviderId, ConnectedSystem, ConnectionInput, ConnectionResult, PlanUsage, Store, StoreSummary } from "../../../shared/domain";
 import type { Context } from "../context";
 import { seal } from "../crypto/secrets";
 import type { TenantRecord } from "../data/types";
@@ -10,7 +10,8 @@ import { invalid, notAllowed, notFound } from "../errors";
 export const fileUrl = (assetId: string) => `/api/files/${assetId}`;
 
 /** What the browser is given about a store. The keys never leave the server: only whether each system is connected. */
-export const toStore = (tenant: TenantRecord): Store => ({
+export const toStore = (ctx: Context, tenant: TenantRecord): Store => ({
+  ai: ctx.models.describe(tenant.ai?.provider),
   tenantId: tenant.id,
   name: tenant.name,
   logoUrl: tenant.logoAssetId ? fileUrl(tenant.logoAssetId) : null,
@@ -51,7 +52,7 @@ export async function updateProfile(ctx: Context, tenantId: string, profile: { n
   if (profile.logoAssetId !== undefined) changes.logoAssetId = profile.logoAssetId;
   const tenant = await ctx.store.tenants.update(tenantId, changes);
   if (!tenant) throw notFound("This store could not be found.");
-  return toStore(tenant);
+  return toStore(ctx, tenant);
 }
 
 const REQUIRED: Record<ConnectedSystem, string[]> = {
@@ -118,7 +119,7 @@ export async function requestSetupHelp(ctx: Context, tenantId: string, note: str
   const text = typeof note === "string" ? note.trim().slice(0, 2000) : "";
   const tenant = await ctx.store.tenants.update(tenantId, { setupHelp: { note: text, at: ctx.now().toISOString() } });
   if (!tenant) throw notFound("This store could not be found.");
-  return toStore(tenant);
+  return toStore(ctx, tenant);
 }
 
 export async function completeSetup(ctx: Context, tenantId: string): Promise<Store> {
@@ -126,7 +127,7 @@ export async function completeSetup(ctx: Context, tenantId: string): Promise<Sto
   if (!tenant.name.trim()) throw notAllowed("Enter your store's name first.");
   const connected = tenant.connections.odoo.state === "connected" && tenant.connections.woocommerce.state === "connected";
   if (!connected && !tenant.setupHelp) throw notAllowed("Connect Odoo and WooCommerce, or ask us to set them up for you.");
-  return toStore((await ctx.store.tenants.update(tenantId, { setupComplete: true }))!);
+  return toStore(ctx, (await ctx.store.tenants.update(tenantId, { setupComplete: true }))!);
 }
 
 /** Every store as the operator sees it, with whether its owner has joined yet. */
@@ -145,6 +146,7 @@ export async function listStoreSummaries(ctx: Context): Promise<StoreSummary[]> 
         setupHelpRequested: tenant.setupHelp !== null,
         connections: { odoo: tenant.connections.odoo.state, woocommerce: tenant.connections.woocommerce.state },
         plan: await planUsage(ctx, tenant),
+        ai: ctx.models.describe(tenant.ai?.provider),
         owner: {
           email: account?.email ?? invite?.email ?? null,
           joined: account !== undefined,
@@ -159,4 +161,18 @@ export async function listStoreSummaries(ctx: Context): Promise<StoreSummary[]> 
 export async function updatePlan(ctx: Context, tenantId: string, plan: { name: string; productsPerMonth: number }): Promise<StoreSummary> {
   if (!(await ctx.store.tenants.update(tenantId, { plan }))) throw notFound("This store could not be found.");
   return (await listStoreSummaries(ctx)).find((store) => store.tenantId === tenantId)!;
+}
+
+/**
+ * Sets which model provider a store's agents use. Null hands the choice back
+ * to the operator's default. Only a provider that is switched on can be picked.
+ * It applies to work that starts after the change.
+ */
+export async function setAiProvider(ctx: Context, tenantId: string, provider: unknown): Promise<TenantRecord> {
+  if (provider !== null && (typeof provider !== "string" || !ctx.models.has(provider as AiProviderId))) {
+    throw invalid(ctx.models.enabled ? "Choose one of the AI models on offer." : "There is no AI model to choose yet.");
+  }
+  const tenant = await ctx.store.tenants.update(tenantId, { ai: { provider: provider as AiProviderId | null } });
+  if (!tenant) throw notFound("This store could not be found.");
+  return tenant;
 }

@@ -13,9 +13,11 @@ import type { Context } from "../src/context";
 import { createMemoryStore } from "../src/data/memory";
 import { createApp } from "../src/http/app";
 import { createLogger } from "../src/logger";
+import { createModelRegistry } from "../src/models/registry";
+import type { ModelProvider } from "../src/models/types";
 import type { Agents } from "../src/pipeline/agents";
+import { createAgents } from "../src/pipeline/createAgents";
 import { createOrchestrator, type OrchestratorOptions } from "../src/pipeline/orchestrator";
-import { createSimulatedAgents } from "../src/pipeline/simulatedAgents";
 import { createDiskStorage } from "../src/storage/storage";
 
 export const PASSWORD = "correct horse battery";
@@ -23,6 +25,8 @@ export const OPERATOR = "operator@example.test";
 
 export interface TestServerOptions {
   agents?: Partial<Agents>;
+  /** Stand-in model providers. With any, the Intake agent is the real one and asks them. The first is the default. */
+  models?: ModelProvider[];
   tester?: ConnectionTester;
   orchestrator?: Partial<OrchestratorOptions>;
   config?: Partial<Config>;
@@ -47,9 +51,10 @@ export async function createTestServer(options: TestServerOptions = {}) {
   const store = createMemoryStore();
   const files = createDiskStorage(storageDir);
   const logger = createLogger("test");
-  const agents: Agents = { ...createSimulatedAgents(0), ...options.agents };
+  const models = createModelRegistry({ providers: {}, defaultProvider: null }, options.models ?? []);
+  const agents: Agents = { ...createAgents({ models, files, logger, simulatedStepMs: 0 }), ...options.agents };
   const orchestrator = createOrchestrator({ store, files, agents, logger, now }, options.orchestrator);
-  const ctx: Context = { config, store, files, logger, tester: options.tester ?? createSimulatedTester(), queue: orchestrator, now };
+  const ctx: Context = { config, store, files, logger, tester: options.tester ?? createSimulatedTester(), models, queue: orchestrator, now };
   const app = createApp(ctx);
 
   /** Adds a client with their store, and returns a signed-in browser for them. */
@@ -105,9 +110,9 @@ export const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0
 export const PDF = Buffer.from("%PDF-1.4 a product sheet");
 
 /** Uploads a new product the way the web app does. */
-export function upload(browser: Browser, options: { file?: string; photos?: { name: string; bytes: Buffer }[]; imageMode?: string } = {}) {
+export function upload(browser: Browser, options: { file?: string; bytes?: Buffer; photos?: { name: string; bytes: Buffer }[]; imageMode?: string } = {}) {
   let call = browser.post("/api/jobs").field("imageMode", options.imageMode ?? "generate");
-  if (options.file !== "") call = call.attach("productFile", PDF, options.file ?? "bed-rail.pdf");
+  if (options.file !== "") call = call.attach("productFile", options.bytes ?? PDF, options.file ?? "bed-rail.pdf");
   for (const photo of options.photos ?? [{ name: "front.jpg", bytes: JPEG }]) call = call.attach("photos", photo.bytes, photo.name);
   return call;
 }

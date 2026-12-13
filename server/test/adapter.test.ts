@@ -59,7 +59,7 @@ describe("the web app's client against the server", () => {
 
   it("says what it is talking to", async () => {
     api = browser();
-    expect(await api.getInfo()).toEqual({ data: "server", agents: "simulated", sampleAccounts: [], sampleInviteToken: null });
+    expect(await api.getInfo()).toEqual({ data: "server", agents: "simulated", liveAgents: [], sampleAccounts: [], sampleInviteToken: null });
     expect(await api.getSession()).toBeNull();
   });
 
@@ -179,6 +179,19 @@ describe("the web app's client against the server", () => {
     expect((await operator.operator.listStores()).map((store) => store.owner.joined).sort()).toEqual([false, true]);
     expect((await refusal(operator.operator.newInvite("store_missing"))).code).toBe("not-found");
     expect((await refusal(api.operator.updatePlan(invite.tenantId, { planName: "Free", productsPerMonth: 1000 }))).code).toBe("not-allowed");
+  });
+
+  it("shows a store's AI model, and refuses a pick where no model is switched on", async () => {
+    // This server has no model key, so there is nothing to pick from.
+    expect((await api.getStore()).ai).toEqual({ choice: null, options: [], using: null });
+    expect(await refusal(api.setAiProvider("claude"))).toMatchObject({ code: "not-allowed", message: "There is no AI model to choose yet." });
+    expect((await api.setAiProvider(null)).ai.choice).toBeNull();
+    const operator = browser();
+    await operator.signIn(OPERATOR, PASSWORD);
+    const [store] = await operator.operator.listStores();
+    expect(store.ai).toEqual({ choice: null, options: [], using: null });
+    expect((await operator.operator.setAiProvider(store.tenantId, null)).tenantId).toBe(store.tenantId);
+    expect((await refusal(operator.operator.setAiProvider(store.tenantId, "openai"))).message).toBe("There is no AI model to choose yet.");
   });
 
   it("reports being signed out, and a server that cannot be reached", async () => {

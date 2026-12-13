@@ -5,7 +5,7 @@
 // and no screen has to change.
 
 import type { ImageMode, Job } from "../types/product-schema";
-import type { AgentRun, ApiInfo, ConnectionInput, ConnectionResult, Invite, JobSummary, NewStoreInput, PlanUsage, Session, Store, StoreInvite, StoreSummary, UsageEvent } from "../types/domain";
+import type { AgentRun, AiProviderId, ApiInfo, ConnectionInput, ConnectionResult, Invite, JobSummary, NewStoreInput, PlanUsage, Session, Store, StoreInvite, StoreSummary, UsageEvent } from "../types/domain";
 
 export interface NewJobInput {
   productFile: File;
@@ -43,6 +43,8 @@ export interface OperatorApi {
   newInvite(tenantId: string): Promise<StoreInvite>;
   /** Changes a store's plan. A lower cap only stops new products. */
   updatePlan(tenantId: string, plan: { planName: string; productsPerMonth: number }): Promise<StoreSummary>;
+  /** Sets a store's AI model for its owner. Null puts the store back on the default. */
+  setAiProvider(tenantId: string, provider: AiProviderId | null): Promise<StoreSummary>;
 }
 
 export interface StoreAgentApi {
@@ -64,6 +66,8 @@ export interface StoreAgentApi {
   // ----- Store and setup -----
   getStore(): Promise<Store>;
   updateStoreProfile(profile: { name: string; logo?: File | null }): Promise<Store>;
+  /** Picks the AI model the store's agents use. Null leaves the choice to the operator. */
+  setAiProvider(provider: AiProviderId | null): Promise<Store>;
   /** Tests the details and, if they work, saves the connection. */
   connect(input: ConnectionInput): Promise<ConnectionResult>;
   /** The client asks us to connect their systems for them. */

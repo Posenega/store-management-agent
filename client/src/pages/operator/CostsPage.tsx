@@ -49,6 +49,9 @@ export function CostsPage() {
 
           return (
             <>
+              {info?.agents === "partly" && (
+                <Alert tone="info">Reading a product file is a real, paid call, priced from the tokens it used. The other agents are simulated: their prices are invented and nothing was paid for them.</Alert>
+              )}
               {info?.agents === "simulated" && (
                 <Alert tone="info">
                   {info.data === "mock" ? "These are invented prices on sample data." : "These are invented prices: the agents are simulated and nothing was paid."} Real prices come from your providers once the agents are built.

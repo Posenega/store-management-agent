@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api } from "../../api";
 import { useApiInfo } from "../../hooks/useApiInfo";
 import { formatDate } from "../../lib/format";
-import type { StoreInvite, StoreSummary } from "../../types/domain";
-import { TextField } from "../form/Field";
+import type { AiProviderId, StoreInvite, StoreSummary } from "../../types/domain";
+import { SelectField, TextField } from "../form/Field";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -235,10 +235,12 @@ export function NewLinkDialog({ store, onClose, onChanged }: Omit<DialogProps, "
   );
 }
 
-/** Changes a store's plan name and monthly cap. */
+/** Changes a store's plan name and monthly cap, and, where there is a choice, its AI model. */
 export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps, "open"> & { store: StoreSummary | null }) {
   const [planName, setPlanName] = useState("");
   const [cap, setCap] = useState("");
+  // The empty value stands for "no pick": the store uses the default.
+  const [model, setModel] = useState<AiProviderId | "">("");
   const [errors, setErrors] = useState<{ planName?: string; cap?: string }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -250,6 +252,7 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
     setShown(store);
     setPlanName(store.plan.planName);
     setCap(String(store.plan.productsPerMonth));
+    setModel(store.ai.choice ?? "");
     setErrors({});
     setFailure(null);
     // Only when a store is picked: the list refreshes every few seconds and must not reset what is being typed.
@@ -269,6 +272,7 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
     setBusy(true);
     try {
       await api.operator.updatePlan(shown.tenantId, { planName: planName.trim(), productsPerMonth });
+      if ((model || null) !== shown.ai.choice) await api.operator.setAiProvider(shown.tenantId, model || null);
       onChanged();
       onClose();
     } catch (problem) {
@@ -284,7 +288,7 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
   return (
     <Modal
       open={store !== null}
-      title={`Change plan${shown ? `: ${shown.name}` : ""}`}
+      title={`${shown && shown.ai.options.length > 0 ? "Plan and AI model" : "Change plan"}${shown ? `: ${shown.name}` : ""}`}
       onClose={onClose}
       footer={
         <>
@@ -292,7 +296,7 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
             Cancel
           </Button>
           <Button type="submit" form={formId} disabled={busy}>
-            {busy ? "Saving" : "Save plan"}
+            {busy ? "Saving" : "Save"}
           </Button>
         </>
       }
@@ -302,6 +306,21 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
           <TextField label="Plan name" value={planName} maxLength={60} error={errors.planName} onChange={(event) => setPlanName(event.target.value)} />
           <TextField label="Products per month" inputMode="numeric" value={cap} error={errors.cap} onChange={(event) => setCap(event.target.value)} />
         </div>
+        {shown && shown.ai.options.length > 0 && (
+          <SelectField
+            label="AI model"
+            hint="The client can also change this in their own Settings. It applies to products started from now on."
+            value={model}
+            onChange={(event) => setModel(event.target.value as AiProviderId | "")}
+          >
+            <option value="">Default{shown.ai.choice === null && shown.ai.using ? ` (now ${shown.ai.using.label})` : ""}</option>
+            {shown.ai.options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <p className="text-sm text-muted">
           {used === 1 ? "1 product has" : `${used} products have`} been started this month.
           {typed !== null && typed <= used

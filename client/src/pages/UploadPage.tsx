@@ -41,7 +41,7 @@ export function UploadPage() {
 
   const chooseFile = ([file]: File[]) => {
     if (!UPLOAD_LIMITS.productFileTypes.includes(extensionOf(file.name))) {
-      return setFileError("Use a PDF, Word, Excel, CSV or text file.");
+      return setFileError("Use a PDF, Word (.docx), Excel (.xlsx), CSV or text file.");
     }
     if (file.size > UPLOAD_LIMITS.productFileMaxMb * MB) {
       return setFileError(`That file is larger than ${UPLOAD_LIMITS.productFileMaxMb} MB.`);
@@ -106,7 +106,7 @@ export function UploadPage() {
           ) : (
             <FileDrop
               label="File that describes the product"
-              hint={`PDF, Word, Excel, CSV or text, up to ${UPLOAD_LIMITS.productFileMaxMb} MB`}
+              hint={`PDF, Word (.docx), Excel (.xlsx), CSV or text, up to ${UPLOAD_LIMITS.productFileMaxMb} MB`}
               accept={UPLOAD_LIMITS.productFileTypes.join(",")}
               error={fileError}
               onFiles={chooseFile}

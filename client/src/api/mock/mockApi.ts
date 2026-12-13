@@ -4,7 +4,7 @@
 // Nothing here calls a network or keeps data after a page reload.
 
 import { JOB_TRANSITIONS, type Job, type JobStatus } from "../../types/product-schema";
-import type { AgentName, AgentRun, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreInvite, StoreSummary, UsageEvent } from "../../types/domain";
+import type { AgentName, AgentRun, AiProviderId, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreAi, StoreInvite, StoreSummary, UsageEvent } from "../../types/domain";
 import { ApiError, type ChangeTarget, type KeyFields, type NewJobInput, type StoreAgentApi } from "../types";
 import {
   buildPharmacyJobs,
@@ -12,6 +12,8 @@ import {
   emptyFacts,
   newStore,
   pharmacyPlanUsage,
+  SAMPLE_AI_OPTIONS,
+  sampleAi,
   pharmacyStore,
   SAMPLE_ACCOUNTS,
   SAMPLE_INVITE,
@@ -105,6 +107,12 @@ interface MockInvite {
 
 const INVITE_DAYS = 14;
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+/** The same check the server makes on a store's AI model. */
+function pickAi(provider: AiProviderId | null): StoreAi {
+  if (provider !== null && !SAMPLE_AI_OPTIONS.some((option) => option.id === provider)) throw new ApiError("not-allowed", "Choose one of the AI models on offer.");
+  return sampleAi(provider);
+}
 
 /** The same checks the server makes on a plan. */
 function checkPlan(planName: string, productsPerMonth: number): Pick<PlanUsage, "planName" | "productsPerMonth"> {
@@ -213,6 +221,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       setupHelpRequested: owner.store.setupHelpRequested,
       connections: { ...owner.store.connections },
       plan: { ...owner.usage },
+      ai: copy(owner.store.ai),
       owner: {
         email: account?.email ?? invite?.email ?? null,
         joined: hasJoined,
@@ -475,6 +484,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       return {
         data: "mock",
         agents: "simulated",
+        liveAgents: [],
         sampleAccounts: SAMPLE_ACCOUNTS.map((account) => ({ email: account.email, label: account.label, password: "sample-password" })),
         sampleInviteToken: usedInvites.has(SAMPLE_INVITE.token) ? null : SAMPLE_INVITE.token,
       };
@@ -564,6 +574,15 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         return issueInvite(tenantId, earlier.email);
       },
 
+      async setAiProvider(tenantId, provider) {
+        await wait();
+        requireOperator();
+        const owner = tenants[tenantId];
+        if (!owner) throw new ApiError("not-found", "This store could not be found.");
+        owner.store.ai = pickAi(provider);
+        return summary(owner);
+      },
+
       async updatePlan(tenantId, plan) {
         await wait();
         requireOperator();
@@ -610,6 +629,13 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
     async getStore() {
       await wait();
       return copy(tenant().store);
+    },
+
+    async setAiProvider(provider) {
+      await wait();
+      const { store } = tenant();
+      store.ai = pickAi(provider);
+      return copy(store);
     },
 
     async updateStoreProfile(profile) {

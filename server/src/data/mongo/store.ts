@@ -27,6 +27,8 @@ const tenantSchema = new Schema(
     setupComplete: { type: Boolean, required: true },
     categories: { type: [String], default: [] },
     plan: { name: { type: String, required: true }, productsPerMonth: { type: Number, required: true, min: 0 } },
+    // Absent on a store created before stores could pick a model. Read as "no pick".
+    ai: { type: Mixed },
     createdAt: { type: String, required: true },
   },
   OPTIONS,
@@ -133,6 +135,9 @@ const eventSchema = new Schema(
     kind: { type: String, required: true, enum: ["model", "image"] },
     costUsd: { type: Number, required: true, min: 0 },
     at: { type: String, required: true },
+    model: { type: String },
+    inputTokens: { type: Number, min: 0 },
+    outputTokens: { type: Number, min: 0 },
   },
   OPTIONS,
 );

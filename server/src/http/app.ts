@@ -19,6 +19,7 @@ import { issueSession, readSession, SESSION_COOKIE, SESSION_DAYS } from "../auth
 import type { Actor, ClientActor, Context } from "../context";
 import { AppError, invalid, notAllowed, notFound, signedOut } from "../errors";
 import * as jobs from "../jobs/service";
+import { LIVE_AGENTS } from "../pipeline/createAgents";
 import * as stores from "../stores/service";
 import type { Upload } from "../storage/uploads";
 
@@ -128,7 +129,9 @@ export function createApp(ctx: Context): express.Express {
 
   // What this server is, so the web app can say plainly what is simulated. Needs no sign-in.
   api.get("/info", (_req, res) => {
-    const info: ApiInfo = { data: "server", agents: "simulated", sampleAccounts: ctx.demo?.accounts ?? [], sampleInviteToken: ctx.demo?.inviteToken ?? null };
+    // Reading the file is real once a model provider has a key. The other agents are still simulated.
+    const liveAgents: ApiInfo["liveAgents"] = ctx.models.enabled ? LIVE_AGENTS : [];
+    const info: ApiInfo = { data: "server", agents: liveAgents.length ? "partly" : "simulated", liveAgents, sampleAccounts: ctx.demo?.accounts ?? [], sampleInviteToken: ctx.demo?.inviteToken ?? null };
     res.json(info);
   });
 
@@ -193,6 +196,13 @@ export function createApp(ctx: Context): express.Express {
     res.json(await stores.updatePlan(ctx, req.params.tenantId, checkPlan(req.body?.planName, req.body?.productsPerMonth)));
   });
 
+  // The operator sets a store's AI model, for a client who asked for it to be chosen for them.
+  api.patch("/operator/stores/:tenantId/ai", async (req, res) => {
+    requireOperator(req);
+    await stores.setAiProvider(ctx, req.params.tenantId, req.body?.provider ?? null);
+    res.json((await stores.listStoreSummaries(ctx)).find((store) => store.tenantId === req.params.tenantId));
+  });
+
   api.get("/operator/jobs", async (req, res) => {
     requireOperator(req);
     const [all, tenants, events] = await Promise.all([ctx.store.jobs.listAll(), ctx.store.tenants.list(), ctx.store.events.listAll()]);
@@ -229,7 +239,13 @@ export function createApp(ctx: Context): express.Express {
 
   api.get("/store", async (req, res) => {
     const actor = requireClient(req);
-    res.json(stores.toStore(await stores.requireTenant(ctx, actor.tenantId)));
+    res.json(stores.toStore(ctx, await stores.requireTenant(ctx, actor.tenantId)));
+  });
+
+  // The client picks which AI model their agents use, or hands the choice back with null.
+  api.patch("/store/ai", async (req, res) => {
+    const actor = requireClient(req);
+    res.json(stores.toStore(ctx, await stores.setAiProvider(ctx, actor.tenantId, req.body?.provider ?? null)));
   });
 
   api.patch("/store/profile", clientsOnly, withFiles([{ name: "logo", maxCount: 1 }]), async (req, res) => {

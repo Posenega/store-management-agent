@@ -85,9 +85,11 @@ export function createHttpApi(options: HttpApiOptions = {}): StoreAgentApi {
       addStore: (input) => call<StoreInvite>("POST", "/operator/stores", input),
       newInvite: (tenantId) => call<StoreInvite>("POST", `/operator/stores/${encodeURIComponent(tenantId)}/invites`),
       updatePlan: (tenantId, plan) => call<StoreSummary>("PATCH", `/operator/stores/${encodeURIComponent(tenantId)}/plan`, plan),
+      setAiProvider: (tenantId, provider) => call<StoreSummary>("PATCH", `/operator/stores/${encodeURIComponent(tenantId)}/ai`, { provider }),
     },
 
     getStore: async () => store(await call<Store>("GET", "/store")),
+    setAiProvider: async (provider) => store(await call<Store>("PATCH", "/store/ai", { provider })),
     async updateStoreProfile(profile) {
       const form = new FormData();
       form.set("name", profile.name);

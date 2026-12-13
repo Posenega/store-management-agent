@@ -1,8 +1,22 @@
 // Sample data for the mock API. Everything here is invented.
 
 import type { Job, JobStatus, ProductFacts, ProductIdentity } from "../../types/product-schema";
-import type { PlanUsage, Store } from "../../types/domain";
+import type { AiOption, AiProviderId, PlanUsage, Store, StoreAi } from "../../types/domain";
 import { buildSampleImages, buildSamplePage, placeholderImage } from "./sampleContent";
+
+/** The AI models a sample store can pick from. On sample data nothing is asked of any of them. */
+export const SAMPLE_AI_OPTIONS: AiOption[] = [
+  { id: "claude", label: "Claude (Anthropic)" },
+  { id: "openai", label: "GPT (OpenAI)" },
+  { id: "gemini", label: "Gemini (Google)" },
+];
+
+/** A sample store's AI model: what it picked, and what that means it uses. The first option is the default. */
+export const sampleAi = (choice: AiProviderId | null): StoreAi => ({
+  choice,
+  options: SAMPLE_AI_OPTIONS.map((option) => ({ ...option })),
+  using: { ...(SAMPLE_AI_OPTIONS.find((option) => option.id === choice) ?? SAMPLE_AI_OPTIONS[0]) },
+});
 
 /**
  * Sample accounts: a store that is already running, a brand-new one that has to
@@ -28,6 +42,7 @@ export const sampleStore: Store = {
   setupHelpRequested: false,
   setupComplete: true,
   categories: CATEGORIES,
+  ai: sampleAi(null),
 };
 
 /** A second client, so the operator has more than one store to look at. */
@@ -39,6 +54,8 @@ export const pharmacyStore: Store = {
   setupHelpRequested: false,
   setupComplete: true,
   categories: ["First Aid", "Personal Care", "Health Monitors", "Medicine Aids"],
+  // This sample client picked a model themselves.
+  ai: sampleAi("openai"),
 };
 
 export const pharmacyPlanUsage: PlanUsage = {
@@ -56,6 +73,7 @@ export const newStore: Store = {
   setupHelpRequested: false,
   setupComplete: false,
   categories: CATEGORIES,
+  ai: sampleAi(null),
 };
 
 export const samplePlanUsage: PlanUsage = {

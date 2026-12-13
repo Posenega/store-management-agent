@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { AiModelForm } from "../components/setup/AiModelForm";
 import { ConnectionForm } from "../components/setup/ConnectionForm";
 import { SetupHelp } from "../components/setup/SetupHelp";
 import { StoreProfileForm } from "../components/setup/StoreProfileForm";
@@ -42,7 +43,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" hint="Your store's details and the systems we publish to." />
+      <PageHeader title="Settings" hint="Your store's details, the systems we publish to, and the AI model your agents use." />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Connections</h2>
@@ -76,6 +77,13 @@ export function SettingsPage() {
           );
         })}
         {!allConnected && <SetupHelp store={store} onStore={setStore} />}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">AI model</h2>
+        <Card className="p-5">
+          <AiModelForm store={store} onSaved={setStore} />
+        </Card>
       </section>
 
       <section className="flex flex-col gap-3">
