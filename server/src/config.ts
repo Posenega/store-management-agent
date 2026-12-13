@@ -23,6 +23,7 @@ const schema = z.object({
   SIMULATED_STEP_MS: z.coerce.number().int().min(0).default(4000),
   ALLOW_PRIVATE_HOSTS: flag,
   SIMULATE_CONNECTIONS: flag,
+  ODOO_WRITES: flag,
   DEMO_ACCOUNTS: flag,
   WORKERS: z.coerce.number().int().min(0).max(16).default(2),
   // One key per model provider. A provider with a key is switched on.
@@ -85,6 +86,12 @@ export interface Config {
   allowPrivateHosts: boolean;
   /** A developer's machine only: connection tests pass without contacting any store. */
   simulateConnections: boolean;
+  /**
+   * Off: the Catalog agent is simulated and nothing is ever written to a
+   * client's Odoo. On: confirmed products are created in the Odoo each store
+   * connected.
+   */
+  odooWrites: boolean;
   /** A developer's machine only: creates sample accounts with a known password at start. */
   demoAccounts: boolean;
   /** How many jobs this process moves forward at once. Zero means it only serves the API. */
@@ -126,6 +133,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (parsed.SIMULATE_CONNECTIONS && production) throw new Error("SIMULATE_CONNECTIONS must not be on in production: it would mark stores as connected without checking them.");
   if (parsed.SIMULATE_CONNECTIONS) warnings.push("SIMULATE_CONNECTIONS is on. Connection tests pass without contacting any store.");
+  if (parsed.ODOO_WRITES && parsed.SIMULATE_CONNECTIONS) throw new Error("ODOO_WRITES cannot be on together with SIMULATE_CONNECTIONS: a simulated connection has no real Odoo behind it.");
+  if (parsed.ODOO_WRITES) warnings.push("ODOO_WRITES is on. Confirmed products are created in the Odoo each store connected.");
   if (parsed.ALLOW_PRIVATE_HOSTS && production) warnings.push("ALLOW_PRIVATE_HOSTS is on in production. Connection tests can reach this server's own network.");
 
   return {
@@ -140,6 +149,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     simulatedStepMs: parsed.SIMULATED_STEP_MS,
     allowPrivateHosts: parsed.ALLOW_PRIVATE_HOSTS,
     simulateConnections: parsed.SIMULATE_CONNECTIONS,
+    odooWrites: parsed.ODOO_WRITES,
     demoAccounts: parsed.DEMO_ACCOUNTS,
     workers: parsed.WORKERS,
     ai: loadAi(parsed),

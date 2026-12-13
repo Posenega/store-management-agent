@@ -33,6 +33,8 @@ export interface TenantRecord {
   id: string;
   name: string;
   logoAssetId: string | null;
+  /** What the store's own SKUs start with. Absent or empty: new SKUs have no prefix. */
+  skuPrefix?: string | null;
   connections: Record<ConnectedSystem, ConnectionRecord>;
   /** Set when the client asked for their systems to be connected for them. */
   setupHelp: { note: string; at: string } | null;
@@ -201,7 +203,7 @@ export interface DataStore {
   runs: {
     insert(run: AgentRun): Promise<void>;
     /** Closes a run that is still running. A run already closed (for example as interrupted) is left as it is. */
-    finish(runId: string, result: { status: "succeeded" | "failed"; finishedAt: string; error: string | null }): Promise<void>;
+    finish(runId: string, result: { status: "succeeded" | "failed"; finishedAt: string; error: string | null; note?: string | null }): Promise<void>;
     /** Marks every unfinished run of a job as failed. Used when a worker died half-way. */
     failRunning(jobId: string, finishedAt: string, error: string): Promise<number>;
     /** Newest first. */

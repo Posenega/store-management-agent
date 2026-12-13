@@ -8,9 +8,14 @@ import { createMemoryStore } from "./data/memory";
 import { connectMongoStore } from "./data/mongo/store";
 import { createLogger } from "./logger";
 import { createModelRegistry } from "./models/registry";
-import { createAgents } from "./pipeline/createAgents";
+import { createAgents, type AgentSettings } from "./pipeline/createAgents";
 import { createOrchestrator, type Orchestrator } from "./pipeline/orchestrator";
 import { createDiskStorage } from "./storage/storage";
+
+/** What the Catalog agent needs to write to the stores' Odoo. Null, and so a simulated agent, unless the operator switched Odoo writes on. */
+export function catalogSettings(config: Pick<Config, "odooWrites" | "credentialsKey" | "allowPrivateHosts">): AgentSettings["odoo"] {
+  return config.odooWrites ? { credentialsKey: config.credentialsKey, fetchOptions: { allowPrivateHosts: config.allowPrivateHosts } } : null;
+}
 
 export async function createRuntime(config: Config): Promise<{ ctx: Context; orchestrator: Orchestrator }> {
   const logger = createLogger(config.env);
@@ -18,7 +23,7 @@ export async function createRuntime(config: Config): Promise<{ ctx: Context; orc
   const files = createDiskStorage(config.storageDir);
   const now = () => new Date();
   const models = createModelRegistry(config.ai);
-  const agents = createAgents({ models, files, logger, simulatedStepMs: config.simulatedStepMs });
+  const agents = createAgents({ models, files, logger, simulatedStepMs: config.simulatedStepMs, odoo: catalogSettings(config) });
   const orchestrator = createOrchestrator({ store, files, agents, logger, now });
   const tester = config.simulateConnections ? createSimulatedTester() : createLiveTester({ allowPrivateHosts: config.allowPrivateHosts });
   return { ctx: { config, store, files, logger, tester, models, queue: orchestrator, now }, orchestrator };

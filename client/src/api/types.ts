@@ -65,7 +65,8 @@ export interface StoreAgentApi {
 
   // ----- Store and setup -----
   getStore(): Promise<Store>;
-  updateStoreProfile(profile: { name: string; logo?: File | null }): Promise<Store>;
+  /** `skuPrefix` left out: left as it is. */
+  updateStoreProfile(profile: { name: string; logo?: File | null; skuPrefix?: string }): Promise<Store>;
   /** Picks the AI model the store's agents use. Null leaves the choice to the operator. */
   setAiProvider(provider: AiProviderId | null): Promise<Store>;
   /** Tests the details and, if they work, saves the connection. */

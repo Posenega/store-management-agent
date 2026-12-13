@@ -257,6 +257,24 @@ describe.each(stores)("data store: $name", ({ open }) => {
     expect(await store.approvals.listByJob("t2", "j1")).toEqual([]);
   });
 
+  it("keeps a store's SKU prefix, and a note on a run that has one", async () => {
+    // Own ids, so this does not meet the records of other tests.
+    await store.tenants.insert(tenant("t-sku"));
+    const before = await store.tenants.get("t-sku");
+    expect(before).toEqual(tenant("t-sku"));
+    expect((await store.tenants.update("t-sku", { skuPrefix: "NFC" }))?.skuPrefix).toBe("NFC");
+    expect((await store.tenants.update("t-sku", { skuPrefix: "" }))?.skuPrefix).toBe("");
+
+    await store.runs.insert(run("r-note", "j-sku", "t-sku", iso(1000)));
+    await store.runs.insert(run("r-plain", "j-sku", "t-sku", iso(2000)));
+    await store.runs.finish("r-note", { status: "succeeded", finishedAt: iso(1500), error: null, note: "Created in Odoo as NFC-BST-001." });
+    await store.runs.finish("r-plain", { status: "succeeded", finishedAt: iso(2500), error: null });
+    const [plain, noted] = await store.runs.listByJob("j-sku");
+    expect(noted).toEqual({ ...run("r-note", "j-sku", "t-sku", iso(1000)), status: "succeeded", finishedAt: iso(1500), note: "Created in Odoo as NFC-BST-001." });
+    // A run with nothing to say comes back without the field at all.
+    expect(plain).toEqual({ ...run("r-plain", "j-sku", "t-sku", iso(2000)), status: "succeeded", finishedAt: iso(2500) });
+  });
+
   it("stores a file's details", async () => {
     const asset = { id: "asset-0", tenantId: "t1", jobId: "j1", kind: "product-file" as const, filename: "bed-rail.pdf", contentType: "application/pdf", size: 1200, sha256: "abc", storageKey: "t1/asset-0", createdAt: iso() };
     await store.assets.insert(asset);

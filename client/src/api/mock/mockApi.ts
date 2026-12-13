@@ -3,6 +3,7 @@
 // the same way against the real API later.
 // Nothing here calls a network or keeps data after a page reload.
 
+import { checkSkuPrefix, nextSku, skuStem, typeLetters } from "../../../../shared/sku";
 import { JOB_TRANSITIONS, type Job, type JobStatus } from "../../types/product-schema";
 import type { AgentName, AgentRun, AiProviderId, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreAi, StoreInvite, StoreSummary, UsageEvent } from "../../types/domain";
 import { ApiError, type ChangeTarget, type KeyFields, type NewJobInput, type StoreAgentApi } from "../types";
@@ -260,7 +261,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
    * Records one piece of work by an agent and the calls it paid for, then
    * refreshes the job's cost. A job's cost is only ever the sum of its events.
    */
-  function logRun(job: Job, agent: AgentName, during: JobStatus, startMs: number, endMs: number, charges: Charge[] = [], error: string | null = null): void {
+  function logRun(job: Job, agent: AgentName, during: JobStatus, startMs: number, endMs: number, charges: Charge[] = [], error: string | null = null, note: string | null = null): void {
     // A run that follows failed runs of the same agent on the same job is a retry.
     let failedBefore = 0;
     for (let i = runs.length - 1; i >= 0; i--) {
@@ -282,6 +283,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       finishedAt,
       attempt: failedBefore + 1,
       error,
+      ...(note ? { note } : {}),
     });
     charges.forEach((charge, index) => {
       events.push({
@@ -443,7 +445,12 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
           move(job, "failed");
           job.failure = { reason, during: "publishing" };
         } else {
-          logRun(job, "catalog", "publishing", start, start + stepMs / 2);
+          // A product with no SKU gets one in the store's pattern.
+          if (!job.identity.sku) {
+            const stem = skuStem(owner.store.skuPrefix, typeLetters(job.page?.seo.focusKeywords[0] || job.identity.name));
+            job.identity.sku = nextSku(stem, [...owner.jobs.values()].map((other) => other.identity.sku));
+          }
+          logRun(job, "catalog", "publishing", start, start + stepMs / 2, [], null, `Sample data: nothing was written to Odoo. The product's SKU is ${job.identity.sku}.`);
           logRun(job, "publisher", "publishing", start + stepMs / 2, end);
           move(job, "live");
           job.odooId = nextStoreId++;
@@ -650,6 +657,11 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       store.name = name;
       if (profile.logo) store.logoUrl = localUrl(profile.logo, "Logo");
       if (profile.logo === null) store.logoUrl = null;
+      if (profile.skuPrefix !== undefined) {
+        const checked = checkSkuPrefix(profile.skuPrefix);
+        if ("problem" in checked) throw new ApiError("not-allowed", checked.problem);
+        store.skuPrefix = checked.prefix;
+      }
       return copy(store);
     },
 

@@ -12,6 +12,7 @@ npm run invite -- client@example.com "Store" 30 # add a client from a terminal (
 npm run check-models                            # one tiny paid call per AI model key: does it work?
 npm run read-file -- /path/to/product.pdf       # run the Intake agent on a file and print what it read
 npm run write-page -- /path/to/product.docx     # read the file, then write its page, and print the page
+npm run try-odoo -- look                        # try the Catalog agent on the test Odoo in .env (look and find only read)
 npm test             # all tests
 npm run test:mongo   # the data-store tests against MongoDB (set MONGODB_URI)
 ```

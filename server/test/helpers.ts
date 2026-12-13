@@ -16,7 +16,7 @@ import { createLogger } from "../src/logger";
 import { createModelRegistry } from "../src/models/registry";
 import type { ModelProvider } from "../src/models/types";
 import type { Agents } from "../src/pipeline/agents";
-import { createAgents } from "../src/pipeline/createAgents";
+import { createAgents, type AgentSettings } from "../src/pipeline/createAgents";
 import { createOrchestrator, type OrchestratorOptions } from "../src/pipeline/orchestrator";
 import { createDiskStorage } from "../src/storage/storage";
 
@@ -28,6 +28,8 @@ export interface TestServerOptions {
   /** Stand-in model providers. With any, the Intake agent is the real one and asks them. The first is the default. */
   models?: ModelProvider[];
   tester?: ConnectionTester;
+  /** Set to make the Catalog agent the real one, talking to whatever Odoo each store connected. */
+  odoo?: AgentSettings["odoo"];
   orchestrator?: Partial<OrchestratorOptions>;
   config?: Partial<Config>;
 }
@@ -52,7 +54,7 @@ export async function createTestServer(options: TestServerOptions = {}) {
   const files = createDiskStorage(storageDir);
   const logger = createLogger("test");
   const models = createModelRegistry({ providers: {}, defaultProvider: null }, options.models ?? []);
-  const agents: Agents = { ...createAgents({ models, files, logger, simulatedStepMs: 0 }), ...options.agents };
+  const agents: Agents = { ...createAgents({ models, files, logger, simulatedStepMs: 0, odoo: options.odoo }), ...options.agents };
   const orchestrator = createOrchestrator({ store, files, agents, logger, now }, options.orchestrator);
   const ctx: Context = { config, store, files, logger, tester: options.tester ?? createSimulatedTester(), models, queue: orchestrator, now };
   const app = createApp(ctx);

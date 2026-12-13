@@ -13,7 +13,8 @@
     "invite": "tsx src/scripts/invite.ts",
     "check-models": "tsx src/scripts/check-models.ts",
     "read-file": "tsx src/scripts/read-file.ts",
-    "write-page": "tsx src/scripts/write-page.ts"
+    "write-page": "tsx src/scripts/write-page.ts",
+    "try-odoo": "tsx src/scripts/try-odoo.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

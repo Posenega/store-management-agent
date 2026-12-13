@@ -19,7 +19,7 @@ import { issueSession, readSession, SESSION_COOKIE, SESSION_DAYS } from "../auth
 import type { Actor, ClientActor, Context } from "../context";
 import { AppError, invalid, notAllowed, notFound, signedOut } from "../errors";
 import * as jobs from "../jobs/service";
-import { LIVE_AGENTS } from "../pipeline/createAgents";
+import { liveAgents } from "../pipeline/createAgents";
 import * as stores from "../stores/service";
 import type { Upload } from "../storage/uploads";
 
@@ -130,8 +130,8 @@ export function createApp(ctx: Context): express.Express {
   // What this server is, so the web app can say plainly what is simulated. Needs no sign-in.
   api.get("/info", (_req, res) => {
     // Reading the file is real once a model provider has a key. The other agents are still simulated.
-    const liveAgents: ApiInfo["liveAgents"] = ctx.models.enabled ? LIVE_AGENTS : [];
-    const info: ApiInfo = { data: "server", agents: liveAgents.length ? "partly" : "simulated", liveAgents, sampleAccounts: ctx.demo?.accounts ?? [], sampleInviteToken: ctx.demo?.inviteToken ?? null };
+    const live: ApiInfo["liveAgents"] = liveAgents({ modelsEnabled: ctx.models.enabled, odooWrites: ctx.config.odooWrites });
+    const info: ApiInfo = { data: "server", agents: live.length ? "partly" : "simulated", liveAgents: live, sampleAccounts: ctx.demo?.accounts ?? [], sampleInviteToken: ctx.demo?.inviteToken ?? null };
     res.json(info);
   });
 
@@ -255,7 +255,7 @@ export function createApp(ctx: Context): express.Express {
     let logoAssetId: string | null | undefined;
     if (logo) logoAssetId = (await jobs.keepPhoto(ctx, actor.tenantId, null, "logo", logo)).id;
     else if (req.body?.removeLogo === "true") logoAssetId = null;
-    res.json(await stores.updateProfile(ctx, actor.tenantId, { name: req.body?.name, logoAssetId }));
+    res.json(await stores.updateProfile(ctx, actor.tenantId, { name: req.body?.name, logoAssetId, skuPrefix: req.body?.skuPrefix }));
   });
 
   api.post("/store/connections", async (req, res) => {

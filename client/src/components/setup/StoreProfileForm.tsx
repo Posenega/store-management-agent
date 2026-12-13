@@ -7,10 +7,11 @@ import { Button } from "../ui/Button";
 
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
-/** The store's name and logo. Used in first-run setup and in Settings. */
+/** The store's name, logo and SKU prefix. Used in first-run setup and in Settings. */
 export function StoreProfileForm({ store, submitLabel, onSaved }: { store: Store; submitLabel: string; onSaved: (store: Store) => void }) {
   const [name, setName] = useState(store.name);
   const [logo, setLogo] = useState<File | null>(null);
+  const [skuPrefix, setSkuPrefix] = useState(store.skuPrefix);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -20,7 +21,7 @@ export function StoreProfileForm({ store, submitLabel, onSaved }: { store: Store
     setBusy(true);
     setError(null);
     try {
-      onSaved(await api.updateStoreProfile({ name, logo: logo ?? undefined }));
+      onSaved(await api.updateStoreProfile({ name, logo: logo ?? undefined, skuPrefix }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "This could not be saved. Try again.");
     } finally {
@@ -61,6 +62,14 @@ export function StoreProfileForm({ store, submitLabel, onSaved }: { store: Store
         </div>
         <p className="text-sm text-muted">Shown in this portal and kept with your brand details.</p>
       </div>
+      <TextField
+        label="SKU prefix (optional)"
+        hint={`When a product's file gives no SKU, we give it one that starts with this, such as ${skuPrefix.trim() ? `${skuPrefix.trim().toUpperCase()}-` : ""}TSF-001. Letters and numbers, 8 at most.`}
+        maxLength={8}
+        autoCapitalize="characters"
+        value={skuPrefix}
+        onChange={(event) => (setSkuPrefix(event.target.value), setError(null))}
+      />
       {error && <Alert tone="error">{error}</Alert>}
       <Button type="submit" className="self-start" disabled={busy}>
         {busy ? "Saving" : submitLabel}

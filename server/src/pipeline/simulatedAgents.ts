@@ -3,6 +3,7 @@
 // or website. What they produce is labelled sample text and sample pictures,
 // and their "costs" are invented figures under providers named "Simulated".
 
+import { nextSku, skuStem, typeLetters } from "../../../shared/sku";
 import { createHash } from "node:crypto";
 import { buildSamplePage, GENERATED_KINDS, placeholderSvg, slugify } from "../../../shared/sample-content";
 import type { Job } from "../../../shared/product-schema";
@@ -99,9 +100,11 @@ export function createSimulatedAgents(stepMs: number): Agents {
     },
 
     // Neither of these contacts Odoo or the website, whatever is connected. The ids are made up.
-    async catalog({ job }) {
+    async catalog({ job, store }) {
       await pause(stepMs / 2);
-      return { odooId: 500 + numberFrom(`odoo:${job.jobId}`, 9000) };
+      // A product with no SKU gets one in the store's pattern, as the real agent would give it.
+      const sku = job.identity.sku || nextSku(skuStem(store.skuPrefix ?? "", typeLetters(job.page?.seo.focusKeywords[0] || job.identity.name)), []);
+      return { odooId: 500 + numberFrom(`odoo:${job.jobId}`, 9000), sku, note: "Simulated: nothing was written to Odoo." };
     },
 
     async publisher({ job }) {

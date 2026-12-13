@@ -95,6 +95,7 @@ export function createHttpApi(options: HttpApiOptions = {}): StoreAgentApi {
       form.set("name", profile.name);
       if (profile.logo) form.set("logo", profile.logo);
       if (profile.logo === null) form.set("removeLogo", "true");
+      if (profile.skuPrefix !== undefined) form.set("skuPrefix", profile.skuPrefix);
       return store(await call<Store>("PATCH", "/store/profile", form));
     },
     connect: (input) => call<ConnectionResult>("POST", "/store/connections", input),
