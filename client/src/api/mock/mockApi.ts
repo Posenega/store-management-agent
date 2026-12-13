@@ -376,6 +376,10 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
     }
     if (!job.page || redo?.target === "page") {
       job.page = buildSamplePage(job, job.redoCounts.page, job.page?.category ?? owner.store.categories[1]);
+      // The page was written with every answer given so far.
+      for (const question of job.questionsForClient) {
+        if (question.answer !== null) question.onPage = true;
+      }
       wrotePage = true;
     }
     if (job.images.length === 0) {

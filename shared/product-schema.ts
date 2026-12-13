@@ -102,6 +102,8 @@ export interface ClientQuestion {
   answer: string | null;
   /** Only a missing product name blocks. Everything else is shown at page confirmation. */
   blocking: boolean;
+  /** True once the page has been written with this answer taken into account. */
+  onPage?: boolean;
 }
 
 // ---------- Page ----------

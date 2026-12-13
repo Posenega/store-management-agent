@@ -192,8 +192,17 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         // The page is written first, then the images are prepared. Each result is saved as soon as it exists.
         const pageRedo = job.pendingRedo?.target === "page" ? job.pendingRedo : null;
         if (!job.page || pageRedo) {
-          const { page } = await runAgent(job, "content", (meter, signal) => agents.content({ job, store: tenant, note: pageRedo?.note ?? null }, meter, signal));
+          const productFile = job.productFileAssetId ? await store.assets.get(job.productFileAssetId) : null;
+          const { page, questions } = await runAgent(job, "content", (meter, signal) => agents.content({ job, store: tenant, note: pageRedo?.note ?? null, productFile }, meter, signal));
           job.page = page;
+          // The page was written with every answer given so far.
+          for (const question of job.questionsForClient) {
+            if (question.answer !== null) question.onPage = true;
+          }
+          for (const question of questions ?? []) {
+            if (job.questionsForClient.some((existing) => existing.question === question.question)) continue;
+            job.questionsForClient.push({ id: `q-${job.questionsForClient.length + 1}`, field: question.field, question: question.question, answer: null, blocking: false });
+          }
           if (pageRedo) job.pendingRedo = null;
           await save(job);
         }

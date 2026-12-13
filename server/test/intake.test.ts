@@ -431,6 +431,6 @@ describe("the AI model a store uses", () => {
 
   it("says which agents are real once a model is switched on", async () => {
     const { browser } = await start([BATH_STEP]);
-    expect((await browser.get("/api/info").expect(200)).body).toMatchObject({ agents: "partly", liveAgents: ["intake"] });
+    expect((await browser.get("/api/info").expect(200)).body).toMatchObject({ agents: "partly", liveAgents: ["intake", "content"] });
   });
 });
