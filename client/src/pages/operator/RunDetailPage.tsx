@@ -114,6 +114,7 @@ export function RunDetailPage() {
                     </div>
                   </dl>
                   {run.error && <p className="rounded-control bg-bad-50 px-3 py-2 text-sm text-bad-700">{run.error}</p>}
+                  {run.note && <p className="rounded-control bg-canvas px-3 py-2 text-sm text-muted">{run.note}</p>}
                 </Card>
               </li>
             );

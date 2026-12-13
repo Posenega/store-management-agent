@@ -84,7 +84,13 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
               <p className="text-sm text-muted">These come from your file. Correct anything that is wrong.</p>
             </div>
             <TextField label="Product name" value={name} onChange={(e) => (setName(e.target.value), edited())} />
-            <TextField label="SKU" value={sku} onChange={(e) => (setSku(e.target.value), edited())} />
+            <TextField
+              label="SKU"
+              placeholder="Assigned when published"
+              hint={sku.trim() ? undefined : "Leave empty and we use the SKU your Odoo already has for this product, or give it a new one."}
+              value={sku}
+              onChange={(e) => (setSku(e.target.value), edited())}
+            />
             <TextField
               label="Price in USD"
               inputMode="decimal"

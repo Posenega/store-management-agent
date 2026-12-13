@@ -81,7 +81,7 @@ export function ProductPage() {
         {job.status === "awaiting-page-confirmation" && job.page && <PageConfirmation job={job} categories={categories} onJob={setJob} />}
         {job.status === "awaiting-image-confirmation" && <ImageConfirmation job={job} onJob={setJob} />}
         {job.status === "failed" && <Failed job={job} onJob={setJob} />}
-        {job.status === "live" && <Live job={job} />}
+        {job.status === "live" && <Live job={job} odooNote={runs.find((run) => run.agent === "catalog" && run.status === "succeeded" && run.note)?.note ?? null} />}
       </div>
     </>
   );
@@ -156,13 +156,19 @@ function Failed({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
   );
 }
 
-function Live({ job }: { job: Job }) {
+function Live({ job, odooNote }: { job: Job; odooNote: string | null }) {
   const images = [...job.images].sort((a, b) => a.position - b.position);
   return (
     <>
       <Alert tone="success" title="This product is live on your website">
         It was added to Odoo and published in your shop.
       </Alert>
+      {odooNote && (
+        <Card className="p-5">
+          <h2 className="font-semibold">In Odoo</h2>
+          <p className="mt-1 text-sm text-muted">{odooNote}</p>
+        </Card>
+      )}
       {images.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {images.map((image) => (

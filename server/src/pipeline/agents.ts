@@ -68,6 +68,20 @@ export interface ContentResult {
   questions?: IntakeResult["questions"];
 }
 
+export interface CatalogResult {
+  odooId: number;
+  /** The SKU the product has in Odoo: the client's, the one Odoo already had, or a new one. */
+  sku?: string;
+  /** The base price Odoo holds. Odoo owns the price once the product is there. */
+  price?: number;
+  /** True when the product was already in Odoo and was left as it was. */
+  existed?: boolean;
+  /** Each variant's SKU and Odoo id, when the product was created with variants. */
+  variants?: { optionValues: Record<string, string>; sku: string; odooId: number }[];
+  /** What was done, in plain sentences. Kept on the record of the run. */
+  note?: string;
+}
+
 export interface Agents {
   intake(input: { job: JobRecord; store: TenantRecord; productFile: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<IntakeResult>;
   /** Writes the page. `note` is the client's (or QA's) request when this is a rewrite. */
@@ -76,7 +90,7 @@ export interface Agents {
   image(input: { job: JobRecord; note: string | null; imageFile?: string }, meter: Meter, signal?: AbortSignal): Promise<{ images: ImageOutput[] }>;
   qa(input: { job: JobRecord }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;
   /** Creates or updates the product in Odoo. Must find an existing product by SKU, so running it twice is harmless. */
-  catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<{ odooId: number }>;
+  catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<CatalogResult>;
   /** Fills the store draft and publishes. Plain code, not a model. */
   publisher(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<{ wooId: number }>;
 }

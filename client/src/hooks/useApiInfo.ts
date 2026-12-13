@@ -35,10 +35,22 @@ export function simulationNote(info: ApiInfo | null): { label: string; detail: s
   if (info.agents === "simulated") return { label: "Simulated agents", detail: "The agents are simulated. Nothing here reaches a real store." };
   // Some agents are real, the rest are stand-ins.
   if (info.agents === "partly") {
-    const detail = info.liveAgents.includes("content")
-      ? "Your file is really read and the page is really written. The images, the checks and publishing are still simulated."
-      : "Your file is really read. The page, the images and publishing are still simulated.";
-    return { label: "Partly simulated", detail: `${detail} Nothing here reaches a real store.` };
+    const real = [
+      info.liveAgents.includes("intake") ? "your file is really read" : "",
+      info.liveAgents.includes("content") ? "the page is really written" : "",
+      info.liveAgents.includes("catalog") ? "the product is really created in Odoo" : "",
+    ].filter(Boolean);
+    const pretend = [
+      info.liveAgents.includes("intake") ? "" : "reading the file",
+      info.liveAgents.includes("content") ? "" : "the page",
+      "the images",
+      "the checks",
+      info.liveAgents.includes("catalog") ? "" : "Odoo",
+      "the website",
+    ].filter(Boolean);
+    const sentence = real.join(real.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1");
+    const detail = `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}. Still simulated: ${pretend.join(", ")}.`;
+    return { label: "Partly simulated", detail: info.liveAgents.includes("catalog") ? detail : `${detail} Nothing here reaches a real store.` };
   }
   return null;
 }

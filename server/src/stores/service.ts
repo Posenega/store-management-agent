@@ -3,6 +3,7 @@
 
 import type { AiProviderId, ConnectedSystem, ConnectionInput, ConnectionResult, PlanUsage, Store, StoreSummary } from "../../../shared/domain";
 import type { Context } from "../context";
+import { checkSkuPrefix } from "../../../shared/sku";
 import { seal } from "../crypto/secrets";
 import type { TenantRecord } from "../data/types";
 import { invalid, notAllowed, notFound } from "../errors";
@@ -19,6 +20,7 @@ export const toStore = (ctx: Context, tenant: TenantRecord): Store => ({
   setupHelpRequested: tenant.setupHelp !== null,
   setupComplete: tenant.setupComplete,
   categories: tenant.categories,
+  skuPrefix: tenant.skuPrefix ?? "",
 });
 
 export async function requireTenant(ctx: Context, tenantId: string): Promise<TenantRecord> {
@@ -44,12 +46,18 @@ export async function planUsage(ctx: Context, tenant: TenantRecord): Promise<Pla
   };
 }
 
-export async function updateProfile(ctx: Context, tenantId: string, profile: { name: string; logoAssetId?: string | null }): Promise<Store> {
+export async function updateProfile(ctx: Context, tenantId: string, profile: { name: string; logoAssetId?: string | null; skuPrefix?: unknown }): Promise<Store> {
   const name = typeof profile.name === "string" ? profile.name.trim() : "";
   if (!name) throw invalid("Enter your store's name.");
   if (name.length > 120) throw invalid("The store's name is too long.");
   const changes: Partial<TenantRecord> = { name };
   if (profile.logoAssetId !== undefined) changes.logoAssetId = profile.logoAssetId;
+  // Left out of the request: left as it is.
+  if (profile.skuPrefix !== undefined) {
+    const checked = checkSkuPrefix(profile.skuPrefix);
+    if ("problem" in checked) throw invalid(checked.problem);
+    changes.skuPrefix = checked.prefix;
+  }
   const tenant = await ctx.store.tenants.update(tenantId, changes);
   if (!tenant) throw notFound("This store could not be found.");
   return toStore(ctx, tenant);

@@ -11,10 +11,12 @@ Stack: MongoDB, Express, React, Node (MERN), with TypeScript and Tailwind.
 accounts, stores, uploads, the job rules, the queue and the two confirmations
 all work. Of the agents, **two are real when you give the server a model key:
 the Intake agent, which reads the product file, and the Content agent, which
-writes the page**. The others are simulated: the images are stand-ins, the
-quality check passes everything, and nothing is written to Odoo or the
-website. Without a key every agent is simulated. The app says which, on every
-screen.
+writes the page**. A third, **the Catalog agent, which creates the product in
+the store's Odoo, is real only when you switch it on** (`ODOO_WRITES=true` in
+`server/.env`; it is off unless you set it). The others are simulated: the
+images are stand-ins, the quality check passes everything, and nothing is
+written to the website. Without a key and with the switch off, every agent is
+simulated. The app says which, on every screen.
 
 ## Run it
 
@@ -70,6 +72,9 @@ npm --prefix server run read-file -- ~/Desktop/product.pdf    # run the Intake a
 npm --prefix server run read-file -- ~/Desktop/product.pdf openai   # the same, with a chosen provider
 npm --prefix server run write-page -- ~/Desktop/product.docx  # read the file, then write its page, and print the page
 npm --prefix server run write-page -- ~/Desktop/product.docx claude "Store name" "Rewrite the short description."
+npm --prefix server run try-odoo -- look             # connect to the test Odoo in server/.env and list a few products (reads only)
+npm --prefix server run try-odoo -- find "NFC-PLO-001"   # what the Catalog agent would do with that SKU (reads only)
+npm --prefix server run try-odoo -- create simple    # create one clearly named test product (asks first)
 ```
 
 Each store uses one provider. Its owner picks it under Settings, AI model, or
@@ -115,6 +120,45 @@ What the Content agent does:
   page-confirmation screen offers "Update the page with my answers".
 - What is not there yet: the writing rules are general ones. A store's own
   house rules (Novafield's, for example) wait for the client profile, task A9.
+
+What the Catalog agent does. It is plain code, with no model, and it runs
+only after the client has confirmed both the page and the images.
+
+- **It is off unless you turn it on.** With `ODOO_WRITES=false` (the default)
+  it is simulated and no Odoo is ever contacted, whatever a store has
+  connected. Turn it on only when the connected Odoo is one you mean to write
+  to. Try a test copy first, with the `try-odoo` command.
+- **A product already in Odoo is used as it is.** It is looked up by SKU, on
+  products and on variants, archived ones included. If it is there, nothing
+  about it is changed: Odoo's name, price and stock stand, and the product in
+  the app then shows Odoo's SKU and price.
+- **No SKU in the file.** The agent looks in Odoo for a product with the same
+  name (case, punctuation and spacing aside) and uses its SKU. If there is
+  none, it gives the product the next free SKU in the store's pattern,
+  PREFIX-LLL-NNN: the store's prefix (Settings, Your store), three letters
+  from the kind of product, and a running number.
+- **A new product** is created as goods kept in stock, with its name, SKU and
+  price (0 when there is none). Taxes, category and everything else are left
+  at Odoo's defaults. Which field marks goods differs between Odoo versions;
+  the agent asks Odoo which one it has.
+- **Variants.** Options become Odoo attributes: an existing attribute and its
+  values are reused, missing ones are added. Each variant gets its SKU. Odoo
+  holds variant prices as a base price plus one extra per option value, so
+  the prices are turned into that; prices that cannot be written that way
+  stop the product before anything is created. Combinations the product does
+  not come in are archived.
+- **Run twice, one product.** Odoo has no way to make several changes in one
+  step, so a product with variants is made in several. If a try stops half
+  way, the next one finds what was made and finishes it.
+- **Both Odoo APIs.** JSON-2 on Odoo 19 and later, JSON-RPC before, as the
+  connection test saved for the store. Odoo says its JSON-2 API is only
+  available on its Custom pricing plan.
+- **The website's draft.** After creating the product, the agent looks on the
+  website for the draft the store's own Odoo-to-website sync makes, every 20
+  seconds for up to 3 minutes. It only looks. A missing draft does not fail
+  the product: it is noted on the run, for the Publisher (A8) to deal with.
+- What it did is kept as a note on the run. The client sees it on the product
+  ("In Odoo"), and the operator on the run's detail.
 
 ### Checks
 
@@ -189,6 +233,7 @@ shared/                 Used by both sides: one copy
   domain.ts             Accounts, stores, plans, runs, usage events
   limits.ts             What may be uploaded
   sample-content.ts     The stand-in page and pictures the simulated agents produce
+  sku.ts                The rules for a SKU the system assigns
 client/                 The web app (React, Vite, TypeScript, Tailwind)
   src/
     api/
@@ -216,20 +261,21 @@ server/                 The API and the workers (Express, TypeScript)
     pipeline/
       orchestrator.ts   The fixed state machine and the queue worker
       agents.ts         What the orchestrator asks of each agent
-      createAgents.ts   Which agents are real (Intake and Content, with a model key) and which are stand-ins
+      createAgents.ts   Which agents are real (Intake and Content with a model key, Catalog with ODOO_WRITES) and which are stand-ins
       simulatedAgents.ts  The stand-ins for the agents not built yet
     agents/intake/      The Intake agent: reading the file, its instructions, checking the answer
     agents/content/     The Content agent: its instructions, the page a model returns, cleaning it
+    agents/catalog/     The Catalog agent: finding or creating the product in Odoo, variant prices
     agents/checks.ts    Checks that use no model: numbers on a page that no source states
     models/             One interface for model calls; Claude, OpenAI and Gemini behind it; prices
-    connections/        Odoo and WooCommerce tests, and the guard on outside calls
+    connections/        Odoo and WooCommerce tests, the Odoo client for both of its APIs, a read-only WooCommerce lookup, and the guard on outside calls
     crypto/             Encryption of the clients' keys
     storage/            Where files are kept, and the checks on uploads
     data/
       types.ts          The records, and the one interface for reading and writing them
       mongo/            MongoDB, through Mongoose
       memory.ts         The same interface in memory, for tests and for dev:full
-    scripts/            seed (operator account), invite (add a client), check-models, read-file, write-page
+    scripts/            seed (operator account), invite (add a client), check-models, read-file, write-page, try-odoo
   test/                 Run with npm test
 scripts/dev.mjs         Starts server and web app together
 ```
@@ -335,16 +381,25 @@ object store for files, backups).
 Phases 1 and 2 (the web app on sample data) are done. Phase 3 (the server) is
 built: sign-in, stores, uploads, the job API, the queue and orchestrator, the
 usage cap, connection tests, and the web app wired to it. Phase 4 has
-started: the model providers, the Intake agent and the Content agent are
-built (tasks A1, A2 and A4). The other agents are simulated, so nothing
-reaches Odoo or WooCommerce.
+started: the model providers, the Intake agent, the Content agent and the
+Catalog agent are built (tasks A1, A2, A4 and A3). The image, QA and
+Publisher agents are simulated, so nothing is written to a website, and
+nothing is written to Odoo unless `ODOO_WRITES` is on.
 
 Not yet verified, and worth knowing:
 
-- **The Content agent has never written a page with a real model.** It is
-  tested with stand-in models only. `write-page` on a real file is its first
-  real test, and the place to judge the writing itself, which no automated
-  test can.
+- **The Catalog agent has never written to a real Odoo.** It is tested
+  against a stand-in that behaves the way Odoo is documented to, on both
+  APIs. Three things only a real Odoo can settle: whether a product with
+  several variants keeps its own SKU after the variants get theirs; whether
+  the store's sync then makes the website draft; and whether the API key's
+  plan allows the calls at all. `try-odoo` on a test copy is the first real
+  test. Novafield's live Odoo was looked at, read-only, to shape the agent
+  (its fields, its SKUs, how its variants are priced); nothing was written.
+- **The Content agent has written two pages with a real model**, both from
+  one Novafield Word file with Claude, on 2026-12-13 (about 12 cents and a
+  minute each, with the reading). The second was right. Its last small
+  instruction change, other files, PDFs and the other providers are untried.
 
 - **Only Claude has answered real calls**, and only from the command line.
   On 2026-12-11 the founder ran `check-models` and then `read-file` on a real

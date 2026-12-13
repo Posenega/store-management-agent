@@ -37,6 +37,8 @@ export interface Store {
   categories: string[];
   /** Which AI model the agents use for this store. */
   ai: StoreAi;
+  /** What the store's own SKUs start with, such as "NFC". Used when a product's file gives no SKU. May be empty. */
+  skuPrefix: string;
 }
 
 /** The AI model providers the agents can work with. */
@@ -117,6 +119,8 @@ export interface AgentRun {
   finishedAt: string | null;
   attempt: number;
   error: string | null;
+  /** What the run did, in plain sentences, when the agent has something to say (the Catalog agent does). */
+  note?: string | null;
 }
 
 /** One billable call. Costs are summed from these, never stored twice. */

@@ -110,7 +110,8 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
     });
     try {
       const result = await Promise.race([call(meter, limit.signal), timedOut]);
-      await store.runs.finish(run.runId, { status: "succeeded", finishedAt: iso(), error: null });
+      const note = (result as { note?: unknown } | null)?.note;
+      await store.runs.finish(run.runId, { status: "succeeded", finishedAt: iso(), error: null, ...(typeof note === "string" && note ? { note: note.slice(0, 2000) } : {}) });
       return result;
     } catch (error) {
       // Only a message written for the client is kept. Anything else is logged and replaced.
@@ -253,8 +254,15 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         }
         // Odoo first: the store's draft is created from the Odoo product. Each id is saved as soon as it exists.
         if (job.odooId === null) {
-          const { odooId } = await runAgent(job, "catalog", (meter, signal) => agents.catalog({ job, store: tenant }, meter, signal));
-          job.odooId = odooId;
+          const made = await runAgent(job, "catalog", (meter, signal) => agents.catalog({ job, store: tenant }, meter, signal));
+          job.odooId = made.odooId;
+          // Odoo owns the SKU and the price from here on, so the job shows what Odoo holds.
+          if (made.sku) job.identity.sku = made.sku;
+          if (made.existed && made.price !== undefined) job.identity.price = made.price === 0 ? null : made.price;
+          for (const variant of job.identity.variants) {
+            const inOdoo = made.variants?.find((item) => job.identity.options.every((option) => item.optionValues[option.name] === variant.optionValues[option.name]));
+            if (inOdoo) Object.assign(variant, { sku: inOdoo.sku, odooId: inOdoo.odooId });
+          }
           await save(job);
         }
         if (job.wooId === null) {

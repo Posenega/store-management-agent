@@ -213,6 +213,39 @@ describe("first-run setup", () => {
   });
 });
 
+describe("SKUs", () => {
+  it("keeps a store's SKU prefix, tidied, and refuses one that is not letters and numbers", async () => {
+    const api = fresh();
+    expect((await api.getStore()).skuPrefix).toBe("SHC");
+    expect((await api.updateStoreProfile({ name: "Sample Home Care Store", skuPrefix: " abc " })).skuPrefix).toBe("ABC");
+    await expect(api.updateStoreProfile({ name: "Sample Home Care Store", skuPrefix: "A-B" })).rejects.toMatchObject({ message: "Use only letters and numbers in the SKU prefix." });
+    // Left out: left as it is.
+    expect((await api.updateStoreProfile({ name: "Renamed" })).skuPrefix).toBe("ABC");
+  });
+
+  it("gives a product with no SKU one in the store's pattern when it is published, and says what was done", async () => {
+    const api = fresh();
+    const job = await api.getJob("job-1007");
+    await api.updateKeyFields("job-1007", { name: job.identity.name, sku: "", price: 34, category: job.page!.category });
+    await api.confirmPage("job-1007");
+    await api.confirmImages("job-1007");
+    await steps(1);
+    const live = await api.getJob("job-1007");
+    expect(live.status).toBe("live");
+    expect(live.identity.sku).toMatch(/^SHC-[A-Z]{3}-\d{3}$/);
+    const run = (await api.listActivity("job-1007")).find((item) => item.agent === "catalog" && item.status === "succeeded");
+    expect(run?.note).toBe(`Sample data: nothing was written to Odoo. The product's SKU is ${live.identity.sku}.`);
+  });
+
+  it("leaves a SKU the client gave alone", async () => {
+    const api = fresh();
+    await api.confirmPage("job-1007");
+    await api.confirmImages("job-1007");
+    await steps(1);
+    expect((await api.getJob("job-1007")).identity.sku).toBe("SHC-MSC-014");
+  });
+});
+
 describe("job rules", () => {
   it("needs both confirmations, page first, before publishing", async () => {
     const api = fresh();

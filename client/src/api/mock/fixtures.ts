@@ -43,6 +43,7 @@ export const sampleStore: Store = {
   setupComplete: true,
   categories: CATEGORIES,
   ai: sampleAi(null),
+  skuPrefix: "SHC",
 };
 
 /** A second client, so the operator has more than one store to look at. */
@@ -56,6 +57,7 @@ export const pharmacyStore: Store = {
   categories: ["First Aid", "Personal Care", "Health Monitors", "Medicine Aids"],
   // This sample client picked a model themselves.
   ai: sampleAi("openai"),
+  skuPrefix: "",
 };
 
 export const pharmacyPlanUsage: PlanUsage = {
@@ -74,6 +76,7 @@ export const newStore: Store = {
   setupComplete: false,
   categories: CATEGORIES,
   ai: sampleAi(null),
+  skuPrefix: "",
 };
 
 export const samplePlanUsage: PlanUsage = {
