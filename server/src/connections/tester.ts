@@ -7,6 +7,7 @@
 // records which one it found.
 
 import type { ConnectionInput } from "../../../shared/domain";
+import { OdooBusyError, odooRequest } from "./odooRequest";
 import { parseStoreAddress, safeRequest, UnsafeAddressError, type SafeFetchOptions, type SafeResponse } from "./safeFetch";
 
 export interface ConnectionOutcome {
@@ -85,7 +86,7 @@ interface OdooValues {
  * answered is not Odoo.
  */
 async function odooRpc(base: URL, service: "common" | "object", method: string, args: unknown[], options: SafeFetchOptions): Promise<{ result?: unknown; error?: unknown } | null> {
-  const response = await safeRequest(
+  const response = await odooRequest(
     new URL(`${base.href.replace(/\/$/, "")}/jsonrpc`),
     {
       method: "POST",
@@ -109,7 +110,7 @@ async function testOdoo(values: OdooValues, options: SafeFetchOptions): Promise<
   const address = base.href.replace(/\/$/, "");
 
   // Odoo 19 and later: the key goes in the Authorization header, the database in its own header.
-  const response = await safeRequest(
+  const response = await odooRequest(
     new URL(`${address}/json/2/product.template/search_count`),
     {
       method: "POST",
@@ -176,6 +177,7 @@ export function createLiveTester(options: SafeFetchOptions): ConnectionTester {
         return input.system === "odoo" ? await testOdoo(input.values, options) : await testWooCommerce(input.values, options);
       } catch (error) {
         if (error instanceof UnsafeAddressError) return { ok: false, message: error.message };
+        if (error instanceof OdooBusyError) return { ok: false, message: "Odoo is busy just now. Wait a minute, then test again." };
         if (error instanceof Error && error.name === "TimeoutError") return { ok: false, message: `${label} took too long to answer. Try again in a moment.` };
         return { ok: false, message: unreachable(label) };
       }

@@ -254,6 +254,8 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
         fake.requests.push({ path: `${model}/${name}`, key });
         if (database !== "main" || uid !== 7 || key !== KEY) return answer({ error: { message: "Odoo Server Error", data: { message: "Access Denied" } } });
         const verdict = fake.onCall(model, name);
+        // Too many requests: Odoo's hosting answers this itself, before either API.
+        if (typeof verdict === "object" && verdict.status === 429) return void res.writeHead(429, { "content-type": "text/html" }).end("429 Too Many Requests");
         if (typeof verdict === "object") return answer({ error: { message: "Odoo Server Error", data: { message: verdict.message ?? "Refused by the stand-in." } } });
         const input =
           name === "search_read" || name === "search_count"

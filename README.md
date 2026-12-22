@@ -336,6 +336,10 @@ written while the rest is still simulated.
   also needs the user's login email; the test asks for it only when it is
   needed. Which API a store answered on is saved with the connection, for the
   Catalog agent to use.
+- **A busy Odoo.** Odoo's hosting turns requests away when several arrive at
+  once (status 429). Such a request was not carried out, so it is sent again
+  after about 1, 2 and 4 seconds. If Odoo is still busy, the connection test
+  says so, and a product being published is tried again later.
 - **Files.** Uploads are checked on the server (type, size, count; photos by
   their content, not their name), written once, and never changed. They are
   on disk under `STORAGE_DIR` today, behind an interface an object store can

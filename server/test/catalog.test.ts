@@ -17,7 +17,7 @@ import { catalogSettings } from "../src/runtime";
 import { FAKE_KEYS, startFakeStore, type FakeStore } from "./fakeOdoo";
 import { createTestServer, upload, type TestServer } from "./helpers";
 
-const LOCAL = { allowPrivateHosts: true, timeoutMs: 2000 };
+const LOCAL = { allowPrivateHosts: true, timeoutMs: 2000, sleep: async () => {} };
 const variant = (optionValues: Record<string, string>, price: number | null = null, sku = ""): ProductVariant => ({ sku, optionValues, price });
 
 describe("SKUs the system assigns", () => {
@@ -316,6 +316,55 @@ describe("the Odoo client", () => {
   });
 });
 
+describe("an Odoo that is too busy to take a request", () => {
+  /** Turns the first calls away, as many as told, and records how long each wait was. */
+  const busy = async (version: "19" | "17", times: number) => {
+    fake = await startFakeStore(version);
+    let calls = 0;
+    fake.onCall = () => (++calls <= times ? { status: 429 } : "ok");
+    const waits: number[] = [];
+    const options = { ...LOCAL, sleep: async (ms: number) => void waits.push(ms) };
+    const login = version === "17" ? { login: FAKE_KEYS.login } : {};
+    return {
+      waits,
+      calls: () => calls,
+      odoo: createOdooClient({ address: fake.odooAddress, database: "main", api: version === "19" ? "json2" : "jsonrpc", apiKey: FAKE_KEYS.odoo, ...login }, options),
+      test: () => createLiveTester(options).test({ system: "odoo", values: { address: fake.odooAddress, database: "main", apiKey: FAKE_KEYS.odoo, ...login } }),
+    };
+  };
+
+  it.each(["19", "17"] as const)("waits longer each time and sends the request again, making one product (Odoo %s)", async (version) => {
+    const { odoo, waits } = await busy(version, 3);
+    await odoo.create("product.template", { name: "Bath Step" });
+    expect(waits).toHaveLength(3);
+    for (const [index, least] of [1000, 2000, 4000].entries()) {
+      expect(waits[index]).toBeGreaterThanOrEqual(least);
+      expect(waits[index]).toBeLessThanOrEqual(least * 1.5);
+    }
+    expect(fake.tables["product.template"]).toHaveLength(1);
+  });
+
+  it("gives up after four tries, as busy and not as a refusal, with nothing carried out", async () => {
+    const { odoo, calls } = await busy("19", Infinity);
+    await expect(odoo.create("product.template", { name: "Bath Step" })).rejects.toMatchObject({ kind: "busy", maybeApplied: false });
+    expect(calls()).toBe(4);
+    expect(fake.changes).toEqual([]);
+  });
+
+  it.each(["19", "17"] as const)("does not make the connection test say Odoo is missing or the details are wrong (Odoo %s)", async (version) => {
+    expect(await (await busy(version, 2)).test()).toMatchObject({ ok: true });
+    await fake.close();
+    expect(await (await busy(version, Infinity)).test()).toEqual({ ok: false, message: "Odoo is busy just now. Wait a minute, then test again." });
+  });
+
+  it("does not try again for any other answer", async () => {
+    const { odoo, waits } = await busy("19", 0);
+    fake.onCall = () => ({ status: 500 });
+    await expect(odoo.create("product.template", { name: "X" })).rejects.toMatchObject({ kind: "unexpected" });
+    expect(waits).toEqual([]);
+  });
+});
+
 describe("looking for the website's draft", () => {
   const waits: number[] = [];
   const wait = (totalMs: number) => ({ totalMs, everyMs: 20_000, sleep: async (ms: number) => void waits.push(ms) });
@@ -415,6 +464,18 @@ describe("publishing through the server", () => {
     expect(job.identity.sku).toMatch(/^NFC-[A-Z]{3}-001$/);
     expect(catalogRuns.at(-1)?.note).toBe("Simulated: nothing was written to Odoo.");
     expect((await browser.get("/api/info").expect(200)).body).toMatchObject({ agents: "simulated", liveAgents: [] });
+  });
+
+  it("tries a product again later when Odoo is busy, instead of failing it for good", async () => {
+    const { publish, browser } = await start({ writes: true });
+    fake.onCall = () => ({ status: 429 });
+    const { job } = await publish({ name: "Bath Step", sku: "NFC-BST-001", price: 49.5 });
+    expect(job.status).toBe("publishing");
+    fake.onCall = () => "ok";
+    server.clock.advance(60_000);
+    await server.orchestrator.drain();
+    expect((await browser.get(`/api/jobs/${job.jobId}`).expect(200)).body.status).toBe("live");
+    expect(fake.tables["product.template"]).toHaveLength(1);
   });
 
   it("gives a new product the prefix and letters of the store's client profile", async () => {

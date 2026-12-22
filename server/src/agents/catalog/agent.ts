@@ -383,6 +383,8 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
           throw new AgentError("The Odoo user we connect with may not create products. Give that user access to Inventory or Sales products, then try again.", { permanent: true });
         case "refused":
           throw new AgentError("Odoo did not accept this product. Contact us and we will look into it.", { permanent: true });
+        case "busy":
+          throw new AgentError("Your Odoo is busy just now.");
         default:
           throw new AgentError("We could not reach your Odoo just now.");
       }
