@@ -25,9 +25,11 @@ export const NOVAFIELD: ClientProfile = {
     ],
   },
   categories: ["Mobility Aids", "Pillows & Sleep Support", "Back & Seat Support", "Bathroom Safety"],
+  naming:
+    'model or brand name first when the product has one, then what it is, in title case, under 55 characters. Like these: "TruSleep Butterfly Memory Foam Pillow"; "DUO CONTOUR Memory Foam Lumbar Support Cushion"; "2in1 Adjustable Walking Cane with 360° Pivot Base"; "Toilet Safety Frame, Adjustable & Foldable".',
   writing: [
     "The readers are often older people, patients and the relatives who care for them. Be accurate, calm and easy to scan.",
-    'Use American spelling in what you write yourself: aluminum, color, minimize, personalized. This includes labels, such as a "Color" row.',
+    'Use American spelling: aluminum, color, minimize, personalized. This includes labels, such as a "Color" row.',
     "When the sources give a value in metric and in another unit, write metric first and the other in brackets: 150 kg (330 lbs). Never work out the other unit yourself. Write dimensions with the × sign: 60 × 40 × 12 cm.",
     'Write model names the way the document does, capitals included (TruSleep, DUO CONTOUR, 2in1). The company is "Novafield Care Solutions", or "Novafield" for short.',
     '<strong> goes on a number or a key property. <em> marks a use, a condition or a short descriptive phrase. Use each at most once in a sentence, and not in every sentence.',

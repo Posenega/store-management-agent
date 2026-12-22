@@ -194,8 +194,14 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         const pageRedo = job.pendingRedo?.target === "page" ? job.pendingRedo : null;
         if (!job.page || pageRedo) {
           const productFile = job.productFileAssetId ? await store.assets.get(job.productFileAssetId) : null;
-          const { page, questions } = await runAgent(job, "content", (meter, signal) => agents.content({ job, store: tenant, note: pageRedo?.note ?? null, productFile }, meter, signal));
+          const { page, name, questions } = await runAgent(job, "content", (meter, signal) => agents.content({ job, store: tenant, note: pageRedo?.note ?? null, productFile }, meter, signal));
           job.page = page;
+          // The title is copy too. One the client typed stands, until they ask for a change.
+          const typed = job.questionsForClient.some((question) => question.field === "identity.name" && question.answer !== null);
+          if (name && name !== job.identity.name && (pageRedo || !typed)) {
+            job.identity.nameInFile ??= job.identity.name;
+            job.identity.name = name;
+          }
           // The page was written with every answer given so far.
           for (const question of job.questionsForClient) {
             if (question.answer !== null) question.onPage = true;

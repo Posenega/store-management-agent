@@ -105,9 +105,18 @@ What the Content agent does:
   the Intake agent recorded, the client's answers, and the client's document.
 - It may only say what those sources say. It is told never to add a typical
   value, convert a unit or promise a health result.
-- **The client's own wording is used as written** where the document already
-  holds usable copy, such as a short description or a tagline. The client can
-  still ask for any part to be written again ("Ask for changes").
+- **It does the copywriting.** The document gives the facts, not the copy: the
+  product's title, the short description, the description and the search fields
+  are all written afresh, even when the document holds finished copy. Numbers,
+  model names, specification values and safety instructions stay exact.
+- The title it writes becomes the product's name. What the file called the
+  product is kept, to recognize it in Odoo. A name the client typed stands.
+- Code that uses no model compares the copy with the document. Lines taken over
+  from it (eight words in a row, or a whole line of five or more), and headings
+  with nothing under them, send the page back once. Care, safety,
+  specifications and the "Good to know" note are not compared.
+- The client can ask for any part to be written again, or for their own wording
+  to be used ("Ask for changes").
 - After the model answers, code that uses no model checks every number on
   the page against the sources. A number no source states sends the page back
   once for correction. If it is still there, the client is asked to check it.
@@ -134,7 +143,7 @@ Client profiles. What differs from one client to the next is data, in
 - Voice and layout are instructions to the model. What must hold on every page
   is put there by code: the search endings, the tab titles, and the brand as
   the first specification row.
-- House rules never override what may be said, or the client's own wording.
+- House rules never override what may be said, or the rule to write afresh.
 - The store's own settings win: its typed SKU prefix, and the categories read
   from its shop. The profile's are used until those exist.
 - To add a client, add a file next to `novafield.ts` and list it in

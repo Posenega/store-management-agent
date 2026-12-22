@@ -24,9 +24,6 @@ export const ICONS = [
   "moon", "wind", "drop", "sparkle", "ruler", "heart", "users", "home", "clock", "battery", "thermometer", "gauge", "check-circle",
 ] as const;
 
-/** The parts of a page that can be taken from the client's own wording. */
-export const REUSABLE_PARTS = ["tagline", "short description", "short description bullets", "description", "features", "care and safety"] as const;
-
 const object = (properties: Record<string, JsonSchema>, description?: string): JsonSchema => ({
   type: "object",
   ...(description ? { description } : {}),
@@ -38,6 +35,7 @@ const text = (description: string): JsonSchema => ({ type: "string", description
 const list = (items: JsonSchema, description: string): JsonSchema => ({ type: "array", description, items });
 
 export const CONTENT_SCHEMA: JsonSchema = object({
+  productName: text("The product's title in the shop, as the instructions say."),
   slug: text("The page's address: lower case, words joined by hyphens, containing the main keyword, no filler words."),
   category: text("One of the store's categories, exactly as listed. Empty if none fits."),
   tags: list({ type: "string" }, "Four or five lower-case phrases people search for: the product type, one or two other names for it, the wider group."),
@@ -70,11 +68,11 @@ export const CONTENT_SCHEMA: JsonSchema = object({
   seoTitle: text("The title for search results, 60 characters or fewer: the product's name, shortened if needed, then ' | ' and the store's name."),
   seoDescription: text("The description for search results, 150 to 160 characters: what it is and two or three concrete facts."),
   keywords: list({ type: "string" }, "Exactly three lower-case search phrases, the main one first: the generic name a buyer would type, then two close alternatives."),
-  reused: list({ type: "string", enum: [...REUSABLE_PARTS] }, "The parts you took from the client's own wording in the document. Empty if none."),
 });
 
 const str = z.string();
 const answerShape = z.object({
+  productName: str,
   slug: str,
   category: str,
   tags: z.array(str),
@@ -87,7 +85,6 @@ const answerShape = z.object({
   seoTitle: str,
   seoDescription: str,
   keywords: z.array(str),
-  reused: z.array(str),
 });
 export type ContentAnswer = z.infer<typeof answerShape>;
 
@@ -144,7 +141,8 @@ const MAX_ITEMS = 24;
 function toBlock(entry: ContentAnswer["blocks"][number]): Block | null {
   const type = entry.type as BlockType;
   const items = entry.items.slice(0, MAX_ITEMS);
-  const lines = items.map((item) => inline(item.text)).filter(Boolean);
+  // A line belongs in the item's text, but models also put it in the title, or its opening words there.
+  const lines = items.map((item) => inline([item.title, item.text].map((part) => part.trim()).filter(Boolean).join(": "))).filter(Boolean);
   switch (type) {
     case "h2":
     case "h3":
@@ -244,7 +242,7 @@ export function unusable(page: PageSpec): string | null {
   return null;
 }
 
-export function toPage(answer: ContentAnswer, context: PageContext): { page: PageSpec; reused: string[] } {
+export function toPage(answer: ContentAnswer, context: PageContext): { page: PageSpec; name: string } {
   const sections: Record<"description" | "tab1" | "tab2", Block[]> = { description: [], tab1: [], tab2: [] };
   for (const entry of answer.blocks.slice(0, MAX_BLOCKS * 3)) {
     const section = sections[entry.section as keyof typeof sections];
@@ -293,8 +291,29 @@ export function toPage(answer: ContentAnswer, context: PageContext): { page: Pag
     },
   };
   if (context.profile) applyProfile(page, context.profile);
-  const allowed = new Set<string>(REUSABLE_PARTS);
-  return { page, reused: [...new Set(answer.reused.filter((part) => allowed.has(part)))] };
+  return { page, name: plain(answer.productName, 200).replace(/\.$/, "") || context.productName };
+}
+
+/**
+ * The copy on a page that has to be the agent's own writing. Left out is what
+ * must stay close to the client's document: the specifications, what is in the
+ * box, the care and safety tab and the "Good to know" note. The closing line
+ * is a house phrase, and the search title is the product's name.
+ */
+export function pageCopy(page: PageSpec): string[] {
+  const written = page.description.filter((block) => block.type !== "note" && block.type !== "foot");
+  const bare = { ...page, description: written, tabs: [{ title: "", blocks: [] }, { title: "", blocks: [] }], seo: { ...page.seo, title: "" } } as PageSpec;
+  return pageText(bare);
+}
+
+/** The headings that introduce nothing: the next block is another heading, a note or the closing line, or there is none. */
+export function emptyHeadings(page: PageSpec): string[] {
+  return [page.description, page.tabs[0].blocks, page.tabs[1].blocks].flatMap((blocks) =>
+    blocks.flatMap((block, at) => {
+      const next = blocks[at + 1]?.type;
+      return block.type === "h3" && (!next || next === "h2" || next === "h3" || next === "note" || next === "foot") ? [block.text] : [];
+    }),
+  );
 }
 
 /** Every piece of text on a page, for checks that read the whole page. */

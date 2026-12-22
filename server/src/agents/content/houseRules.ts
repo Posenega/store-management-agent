@@ -4,10 +4,11 @@
 import type { ClientProfile } from "../../profiles";
 import { SEARCH_LIMITS } from "./schema";
 
-export function houseRules({ brand, writing, page, search }: ClientProfile): string {
+export function houseRules({ brand, naming, writing, page, search }: ClientProfile): string {
   const titleRoom = SEARCH_LIMITS.title - search.titleEnding.length;
   const descriptionRoom = SEARCH_LIMITS.description - search.descriptionEnding.length - 2;
   const rules = [
+    `Product name: ${naming}`,
     ...writing,
     ...page.layout,
     `First tab: titled "${page.firstTab}". Its table opens with the row Brand: ${brand}.`,
@@ -16,6 +17,6 @@ export function houseRules({ brand, writing, page, search }: ClientProfile): str
     `Search description: ${descriptionRoom - 10} to ${descriptionRoom} characters. Leave out "${search.descriptionEnding}": it is added at the end.`,
   ];
   return `This store's house rules
-These apply to this store. Where one differs from the voice, layout or search rules above, the house rule wins. They never override the rules on what you may say or on the client's own wording: copy taken from the client's document stays as written, and a count or a part the sources do not support is left short or left out.
+These apply to this store. Where one differs from the voice, layout or search rules above, the house rule wins. They never override the rules on what you may say, or the rule to write in your own words: a count or a part the sources do not support is left short or left out.
 ${rules.map((rule) => `- ${rule}`).join("\n")}`;
 }

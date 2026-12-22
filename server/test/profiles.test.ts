@@ -151,7 +151,8 @@ describe("a store with a client profile", () => {
     const [request] = model.pageRequests;
     expect(request.system.startsWith(CONTENT_INSTRUCTIONS)).toBe(true);
     for (const rule of [
-      "They never override the rules on what you may say or on the client's own wording",
+      "They never override the rules on what you may say, or the rule to write in your own words",
+      `Product name: ${NOVAFIELD.naming}`,
       ...NOVAFIELD.writing,
       ...NOVAFIELD.page.layout,
       'Second tab: titled "Care & Safety" for mobility and bathroom aids',

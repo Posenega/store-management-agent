@@ -64,6 +64,8 @@ export type QaResult = { ok: true } | { ok: false; redo: "page" | "images"; note
  */
 export interface ContentResult {
   page: PageSpec;
+  /** The product's title, as written. Left out by an agent that writes none. */
+  name?: string;
   /** Things on the page the client is asked to check. Never blocking. */
   questions?: IntakeResult["questions"];
 }

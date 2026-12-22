@@ -88,8 +88,9 @@ try {
   const store = { name: storeName, categories: [], profileId };
 
   const show = (title: string, written: Exclude<Awaited<ReturnType<typeof writeWithModel>>, ModelError>) => {
-    console.log(`\n${title}\n${"=".repeat(title.length)}\n${outline(written.page)}\n`);
-    console.log(`Taken from the client's own wording: ${written.reused.length ? written.reused.join(", ") : "nothing"}`);
+    console.log(`\n${title}\n${"=".repeat(title.length)}\nproductName: ${written.name}\n${outline(written.page)}\n`);
+    console.log(`Lines still taken from the file instead of written afresh: ${written.copied.length ? written.copied.map((line) => `\n  - ${line}`).join("") : "none"}`);
+    console.log(`Headings with nothing under them: ${written.empty.length ? written.empty.join(", ") : "none"}`);
     console.log(`Numbers on the page that the file does not state: ${written.unsupported.length ? `${written.unsupported.join(", ")}  (the client would be asked to check them)` : "none"}`);
   };
 

@@ -35,6 +35,8 @@ export class CatalogProblem extends Error {
 
 export interface CatalogInput {
   name: string;
+  /** What the client's file calls it, when that is not the name. */
+  nameInFile?: string;
   /** Empty when the client's file gave none. */
   sku: string;
   price: number | null;
@@ -229,7 +231,8 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
 
   // 2. By name: to adopt the SKU Odoo already has, or to finish what an earlier try started.
   if (!unfinished) {
-    const named = await findByName(odoo, input.name);
+    let named = await findByName(odoo, input.name);
+    if (named.length === 0 && input.nameInFile) named = await findByName(odoo, input.nameInFile);
     const coded = named.filter((template) => template.code);
     const bare = named.filter((template) => !template.code);
     if (!input.sku && coded.length === 1) return existing(coded[0], `Your file gave no SKU. A product with this name was already in Odoo as ${coded[0].code}, so that SKU is used.`);
@@ -360,6 +363,7 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
     try {
       outcome = await catalogProduct(createOdooClient({ ...odooKeys, api }, deps.fetchOptions), {
         name: job.identity.name,
+        nameInFile: job.identity.nameInFile,
         sku: job.identity.sku.trim(),
         price: job.identity.price,
         productType: job.identity.productType,

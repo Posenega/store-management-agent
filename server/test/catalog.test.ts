@@ -178,6 +178,14 @@ describe.each([
     await expect(catalogProduct(client(fake), product({ name: "Grab Bar", sku: "" }))).rejects.toThrow('More than one product in your Odoo is named "Grab Bar".');
   });
 
+  it("recognizes a product by the name in the client's file when its new title is not in Odoo", async () => {
+    fake = await startFakeStore("19");
+    fake.seedProduct({ name: "PILLSYNC Weekly Pill Organizer", default_code: "NFC-PLO-001", list_price: 12 });
+    const outcome = await catalogProduct(client(fake), product({ name: "PILLSYNC 7-Day Pill Box", nameInFile: "Pillsync weekly pill organizer", sku: "" }));
+    expect(outcome).toMatchObject({ existed: true, sku: "NFC-PLO-001" });
+    expect(fake.changes).toEqual([]);
+  });
+
   it("gives a SKU to a product of the same name that has none in Odoo, and changes nothing else", async () => {
     const bare = fake.seedProduct({ name: "Grab Bar", list_price: 20 });
     const outcome = await catalogProduct(client(fake), product({ name: "Grab Bar", sku: "", price: 99, kind: "grab bar" }));

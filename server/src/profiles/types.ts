@@ -20,6 +20,8 @@ export interface ClientProfile {
   };
   /** The shop's categories. Used only until the shop's own list has been read from WooCommerce. */
   categories: string[];
+  /** How this client titles its products, with examples, for the model. */
+  naming: string;
   /** Voice and wording, one rule each, for the model. */
   writing: string[];
   page: {

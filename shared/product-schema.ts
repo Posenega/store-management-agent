@@ -48,7 +48,10 @@ export interface ProductVariant {
 }
 
 export interface ProductIdentity {
+  /** The product's title, as shown in the shop. Written by the Content agent, or typed by the client. */
   name: string;
+  /** What the client's file calls the product, when the title was written differently. Used to recognize it in Odoo. */
+  nameInFile?: string;
   /** Parent SKU. The pattern (for example NFC-XXX-000) is a client profile setting. */
   sku: string;
   /** Base price. Odoo owns SKU, price and stock once the product is written. */
