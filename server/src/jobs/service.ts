@@ -5,7 +5,7 @@
 import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
 import type { AgentRun } from "../../../shared/domain";
-import { JOB_TRANSITIONS, type ImageMode, type Job, type JobStatus } from "../../../shared/product-schema";
+import { JOB_TRANSITIONS, MATCH_FIELD, type ImageMode, type Job, type JobStatus } from "../../../shared/product-schema";
 import type { ClientActor, Context } from "../context";
 import type { AssetKind, AssetRecord, JobRecord } from "../data/types";
 import { AppError, invalid, notAllowed, notFound } from "../errors";
@@ -196,11 +196,12 @@ export async function answerQuestion(ctx: Context, actor: ClientActor, jobId: st
   const job = await change(ctx, actor, jobId, (draft) => {
     const question = draft.questionsForClient.find((item) => item.id === questionId);
     if (!question) throw notFound("This question could not be found.");
+    if (question.choices && !question.choices.some((choice) => choice.value === trimmed)) throw invalid("Choose one of the answers.");
     question.answer = trimmed;
     if (question.field === "identity.name") draft.identity.name = trimmed;
     const stillBlocked = draft.questionsForClient.some((item) => item.blocking && item.answer === null);
     resumed = draft.status === "needs-answer" && !stillBlocked;
-    if (resumed) move(draft, "creating");
+    if (resumed) move(draft, question.field === MATCH_FIELD ? "publishing" : "creating");
   });
   if (resumed) await ctx.queue.enqueue(job);
   return toJob(job);

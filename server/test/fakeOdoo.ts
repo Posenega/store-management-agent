@@ -94,7 +94,7 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
   function matches(model: string, row: Row, domain: unknown[]): boolean {
     const wantsArchived = domain.some((part) => Array.isArray(part) && part[0] === "active");
     if (!wantsArchived && row.active === false) return false;
-    return domain.every((part) => {
+    const holds = (part: unknown): boolean => {
       const [field, operator, wanted] = part as [string, string, unknown];
       if (field === "active") return (wanted as unknown[]).includes(row.active !== false);
       const raw = shown(model, row, field);
@@ -113,7 +113,18 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
         default:
           throw new Error(`The stand-in does not know the operator ${operator}.`);
       }
-    });
+    };
+    // "|" stands in front of the two conditions it joins, and can be nested. What is left is joined by "and".
+    const parts = [...domain];
+    const next = (): boolean => {
+      const part = parts.shift();
+      if (part !== "|") return holds(part);
+      const [left, right] = [next(), next()];
+      return left || right;
+    };
+    let all = true;
+    while (parts.length > 0) all = next() && all;
+    return all;
   }
 
   function createRecord(model: string, values: Record<string, unknown>): number {

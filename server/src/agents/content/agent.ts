@@ -6,7 +6,7 @@
 // checks that use no model compare the page with the sources: its numbers must
 // be there, and its sentences must not.
 
-import type { ClientQuestion, Fact, PageSpec } from "../../../../shared/product-schema";
+import { MATCH_FIELD, type ClientQuestion, type Fact, type PageSpec } from "../../../../shared/product-schema";
 import type { AssetRecord, JobRecord, TenantRecord } from "../../data/types";
 import type { Logger } from "../../logger";
 import type { ModelRegistry } from "../../models/registry";
@@ -150,7 +150,7 @@ function material(job: JobRecord): { lines: string[]; sources: string[]; quotes:
   return { lines, sources, quotes };
 }
 
-const answered = (job: JobRecord): ClientQuestion[] => job.questionsForClient.filter((item) => item.answer !== null && item.answer.trim() !== "" && item.field !== "identity.name");
+const answered = (job: JobRecord): ClientQuestion[] => job.questionsForClient.filter((item) => item.answer !== null && item.answer.trim() !== "" && item.field !== "identity.name" && item.field !== MATCH_FIELD);
 
 export interface ContentInput {
   job: JobRecord;

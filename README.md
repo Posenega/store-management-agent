@@ -166,6 +166,12 @@ only after the client has confirmed both the page and the images.
   none, it gives the product the next free SKU in the store's pattern,
   PREFIX-LLL-NNN: the store's prefix (Settings, Your store), three letters
   from the kind of product, and a running number.
+- **A similar name in Odoo.** With no SKU, and no product of exactly that name,
+  the agent looks for similar ones: a shared model name (PILLSYNC), all the
+  words of one name in the other, or most words the same. If it finds any, it
+  writes nothing and asks the client which one this is, or whether it is new.
+  The product waits as "Needs your answer" and goes on publishing after the
+  answer. When a SKU was given, nothing is asked: the SKU decides.
 - **A new product** is created as goods kept in stock, with its name, SKU and
   price (0 when there is none). Taxes, category and everything else are left
   at Odoo's defaults. Which field marks goods differs between Odoo versions;
@@ -380,7 +386,7 @@ object store for files, backups).
   move.
 - **Facts are never guessed.** If the client's file does not state something,
   the field stays empty and a question is raised. Only a missing product name
-  stops a product.
+  stops a product at that point.
 - **The client chooses how images are made.** "Create images for me", or "Use
   my photos as they are". Own photos still get a short confirmation: main
   image and order.

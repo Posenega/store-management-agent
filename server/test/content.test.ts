@@ -255,11 +255,13 @@ describe("what the model is asked", () => {
       { id: "q-1", field: "identity.name", question: "What is it called?", answer: "Bath Step", blocking: true },
       { id: "q-2", field: "warranty", question: "How long is the warranty?", answer: "2 years", blocking: false },
       { id: "q-3", field: "weight", question: "What does it weigh?", answer: null, blocking: false },
+      { id: "q-4", field: "odoo.match", question: "Is it one of these?", answer: "new", blocking: true },
     ];
     const { request, sources } = contentRequest(input({ job: job({ questionsForClient }) }));
     expect(request.text).toContain("ANSWERS FROM THE CLIENT. These count as facts.\nQuestion: How long is the warranty?\nAnswer: 2 years");
     expect(request.text).not.toContain("What is it called?");
     expect(request.text).not.toContain("What does it weigh?");
+    expect(request.text).not.toContain("Is it one of these?");
     expect(sources).toContain("2 years");
   });
 

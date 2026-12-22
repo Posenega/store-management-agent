@@ -9,10 +9,12 @@ export function currentStep(job: Job): number {
   switch (job.status) {
     case "uploaded":
     case "extracting":
-    case "needs-answer":
     case "creating":
     case "qa":
       return 1;
+    case "needs-answer":
+      // A question can come at the start, or at publishing, when both confirmations are in.
+      return job.confirmations.images ? 4 : 1;
     case "awaiting-page-confirmation":
       return 2;
     case "awaiting-image-confirmation":

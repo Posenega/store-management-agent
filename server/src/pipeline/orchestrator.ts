@@ -261,6 +261,11 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         // Odoo first: the store's draft is created from the Odoo product. Each id is saved as soon as it exists.
         if (job.odooId === null) {
           const made = await runAgent(job, "catalog", (meter, signal) => agents.catalog({ job, store: tenant }, meter, signal));
+          if ("ask" in made) {
+            job.questionsForClient.push({ id: `q-${job.questionsForClient.length + 1}`, ...made.ask, answer: null, blocking: true });
+            move(job, "needs-answer");
+            return save(job);
+          }
           job.odooId = made.odooId;
           // Odoo owns the SKU and the price from here on, so the job shows what Odoo holds.
           if (made.sku) job.identity.sku = made.sku;

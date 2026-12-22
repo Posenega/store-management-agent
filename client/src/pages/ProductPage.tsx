@@ -1,8 +1,8 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "../api";
-import { TextField } from "../components/form/Field";
 import { AgentPanel, type Progress } from "../components/agents/AgentPanel";
+import { BlockingQuestion } from "../components/product/BlockingQuestion";
 import { ImageConfirmation } from "../components/product/ImageConfirmation";
 import { JobSteps } from "../components/product/JobSteps";
 import { PageConfirmation } from "../components/product/PageConfirmation";
@@ -87,42 +87,6 @@ export function ProductPage() {
   );
 }
 
-function BlockingQuestion({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
-  const question = job.questionsForClient.find((item) => item.blocking && item.answer === null);
-  const [answer, setAnswer] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  if (!question) return null;
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!answer.trim()) return setError("Enter an answer first.");
-    setBusy(true);
-    try {
-      onJob(await api.answerQuestion(job.jobId, question.id, answer));
-    } catch (failure) {
-      setError(messageOf(failure));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card className="p-5 sm:p-6">
-      <form className="flex max-w-xl flex-col gap-4" onSubmit={submit} noValidate>
-        <div>
-          <h2 className="text-lg font-semibold">We need one thing from you</h2>
-          <p className="text-muted">We stopped here because we never guess a detail your file does not give.</p>
-        </div>
-        <TextField label={question.question} error={error} value={answer} onChange={(e) => (setAnswer(e.target.value), setError(null))} />
-        <Button type="submit" className="self-start" disabled={busy}>
-          {busy ? "Saving" : "Save and continue"}
-        </Button>
-      </form>
-    </Card>
-  );
-}
-
 function Failed({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -161,7 +125,7 @@ function Live({ job, odooNote }: { job: Job; odooNote: string | null }) {
   return (
     <>
       <Alert tone="success" title="This product is live on your website">
-        It was added to Odoo and published in your shop.
+        It is in Odoo and published in your shop.
       </Alert>
       {odooNote && (
         <Card className="p-5">

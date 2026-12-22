@@ -4,7 +4,7 @@
 // Nothing here calls a network or keeps data after a page reload.
 
 import { checkSkuPrefix, nextSku, skuStem, typeLetters } from "../../../../shared/sku";
-import { JOB_TRANSITIONS, type Job, type JobStatus } from "../../types/product-schema";
+import { JOB_TRANSITIONS, MATCH_FIELD, type Job, type JobStatus } from "../../types/product-schema";
 import type { AgentName, AgentRun, AiProviderId, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreAi, StoreInvite, StoreSummary, UsageEvent } from "../../types/domain";
 import { ApiError, type ChangeTarget, type KeyFields, type NewJobInput, type StoreAgentApi } from "../types";
 import {
@@ -786,11 +786,12 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       if (!question) throw new ApiError("not-found", "This question could not be found.");
       const trimmed = answer.trim();
       if (!trimmed) throw new ApiError("not-allowed", "Enter an answer first.");
+      if (question.choices && !question.choices.some((choice) => choice.value === trimmed)) throw new ApiError("not-allowed", "Choose one of the answers.");
       question.answer = trimmed;
       if (question.field === "identity.name") job.identity.name = trimmed;
       const stillBlocked = job.questionsForClient.some((q) => q.blocking && q.answer === null);
       if (job.status === "needs-answer" && !stillBlocked) {
-        move(job, "creating");
+        move(job, question.field === MATCH_FIELD ? "publishing" : "creating");
         run(owner, jobId);
       } else {
         job.updatedAt = now();

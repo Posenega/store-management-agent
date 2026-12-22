@@ -70,6 +70,12 @@ export interface ContentResult {
   questions?: IntakeResult["questions"];
 }
 
+/** The Catalog agent stopped before writing anything, because only the client can say how to go on. */
+export interface CatalogQuestion {
+  ask: Pick<ClientQuestion, "field" | "question" | "choices">;
+  note: string;
+}
+
 export interface CatalogResult {
   odooId: number;
   /** The SKU the product has in Odoo: the client's, the one Odoo already had, or a new one. */
@@ -92,7 +98,7 @@ export interface Agents {
   image(input: { job: JobRecord; note: string | null; imageFile?: string }, meter: Meter, signal?: AbortSignal): Promise<{ images: ImageOutput[] }>;
   qa(input: { job: JobRecord }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;
   /** Creates or updates the product in Odoo. Must find an existing product by SKU, so running it twice is harmless. */
-  catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<CatalogResult>;
+  catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<CatalogResult | CatalogQuestion>;
   /** Fills the store draft and publishes. Plain code, not a model. */
   publisher(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<{ wooId: number }>;
 }

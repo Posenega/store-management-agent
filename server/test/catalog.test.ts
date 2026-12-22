@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentRun } from "../../shared/domain";
 import type { Job, ProductOption, ProductVariant } from "../../shared/product-schema";
 import { checkSkuPrefix, nextSku, skuStem, typeLetters, variantSku } from "../../shared/sku";
-import { catalogProduct, CatalogProblem, findWebsiteDraft, type CatalogInput } from "../src/agents/catalog/agent";
+import { catalogProduct, likeness, SimilarProducts, CatalogProblem, findWebsiteDraft, type CatalogInput } from "../src/agents/catalog/agent";
 import { extraKey, planPrices } from "../src/agents/catalog/prices";
 import { loadConfig } from "../src/config";
 import { createOdooClient, OdooError, type OdooClient } from "../src/connections/odooClient";
@@ -307,6 +307,95 @@ describe.each([
   });
 });
 
+describe("how alike two product names are", () => {
+  const IN_ODOO = [
+    "2in1 Adjustable Walking Cane with 360° Pivot Base",
+    "NOVASHIELD Anti-Slip Waterproof Cast & Bandage Cover",
+    "DUO CONTOUR Memory Foam Lumbar and Seat Support Cushion",
+    "AIRPAD Inflatable Ring Cushion with Hand Pump",
+    "AirCare Alternating Pressure Mattress with Pump",
+    "TruSleep Butterfly Memory Foam Pillow",
+    "PILLSYNC Weekly Pill Organizer",
+    "CareTurn U Patient Turning & Repositioning Aid",
+    "Toilet Safety Frame, Adjustable & Foldable",
+    "NovaStep Advance Adaptive Foldable Walking Frame",
+  ];
+  const alike = (name: string) => IN_ODOO.filter((other) => likeness(name, other) > 0);
+
+  it("finds a product under every title a real model gave it, and under its bare model name", () => {
+    for (const name of ["PILLSYNC", "PILLSYNC 7-Day Weekly Pill Organizer", "PILLSYNC Color-Coded Weekly Pill Organizer", "Pillsync Pill Box", "Weekly Pill Organizers"]) expect([name, alike(name)]).toEqual([name, ["PILLSYNC Weekly Pill Organizer"]]);
+    expect(alike("TRUSLEEP Side Pillow")).toEqual(["TruSleep Butterfly Memory Foam Pillow"]);
+  });
+
+  it("does not take Novafield's own products for each other, nor a new product for one of them", () => {
+    for (const name of IN_ODOO) expect(alike(name)).toEqual([name]);
+    for (const name of ["EasySit Gel Cushion", "SteadyWash Shower Chair", "DailyDose Pill Box", "Wheelchair, Foldable", "with and for", ""]) expect([name, alike(name)]).toEqual([name, []]);
+  });
+
+  it("does not take capitals for a model name when the whole name is in capitals", () => {
+    expect(likeness("BATH STEP WHITE", "BATH TOWEL LARGE")).toBe(0);
+    expect(likeness("BATH STEP", "Bath Step, Non-Slip")).toBeGreaterThan(0);
+  });
+});
+
+describe("a product that may already be in Odoo under another name", () => {
+  const TITLE = "PILLSYNC Color-Coded Weekly Pill Organizer";
+  const ours = (changes: Partial<CatalogInput> = {}) => product({ name: TITLE, nameInFile: "PILLSYNC", sku: "", kind: "weekly pill organizer", ...changes });
+  const asked = async (input: CatalogInput) => {
+    const error = await catalogProduct(client(fake), input).catch((caught) => caught);
+    expect(error).toBeInstanceOf(SimilarProducts);
+    return (error as SimilarProducts).found.map((item) => item.name);
+  };
+  let there: { id: number };
+  beforeEach(async () => {
+    fake = await startFakeStore("19");
+    fake.seedProduct({ name: "Bath Step", default_code: "NFC-BST-001" });
+    there = fake.seedProduct({ name: "PILLSYNC Weekly Pill Organizer", default_code: "NFC-PLO-001", list_price: 12 });
+  });
+
+  it.each(["19", "17"] as const)("stops before writing anything, with the most alike first and archived ones included (Odoo %s)", async (version) => {
+    await fake.close();
+    fake = await startFakeStore(version);
+    fake.seedProduct({ name: "Pill Organizer", default_code: "NFC-PLO-009" });
+    fake.seedProduct({ name: "PILLSYNC Weekly Pill Organizer", default_code: "NFC-PLO-001", active: false });
+    fake.seedProduct({ name: "Garden Chair" });
+    expect(await asked(ours())).toEqual(["PILLSYNC Weekly Pill Organizer", "Pill Organizer"]);
+    expect(fake.changes).toEqual([]);
+  });
+
+  it("goes by the name in the file too", async () => {
+    expect(await asked(ours({ name: "Seven-Day Medicine Box" }))).toEqual(["PILLSYNC Weekly Pill Organizer"]);
+  });
+
+  it("uses the one the client picked and changes nothing", async () => {
+    expect(await catalogProduct(client(fake), ours({ match: String(there.id) }))).toMatchObject({ odooId: there.id, sku: "NFC-PLO-001", price: 12, existed: true });
+    expect(fake.changes).toEqual([]);
+  });
+
+  it("adds it when the client says it is new, and finds that same product when run again", async () => {
+    const outcome = await catalogProduct(client(fake), ours({ match: "new" }));
+    expect(outcome).toMatchObject({ existed: false, sku: "NFC-WPO-001" });
+    expect(await catalogProduct(client(fake), ours({ match: "new" }))).toMatchObject({ existed: true, odooId: outcome.odooId });
+    expect(templates()).toHaveLength(3);
+  });
+
+  it("asks again when the one they picked is no longer in Odoo", async () => {
+    expect(await asked(ours({ match: "99999" }))).toEqual(["PILLSYNC Weekly Pill Organizer"]);
+  });
+
+  it("gives a SKU to the one they picked when it has none, but leaves a product with variants to them", async () => {
+    const bare = fake.seedProduct({ name: "Pillsync box" });
+    await expect(catalogProduct(client(fake), cushion({ name: "PILLSYNC Set", sku: "", match: String(bare.id) }))).rejects.toThrow('"Pillsync box" has no SKU in your Odoo.');
+    expect(fake.changes).toEqual([]);
+    expect(await catalogProduct(client(fake), ours({ match: String(bare.id) }))).toMatchObject({ odooId: bare.id, sku: "NFC-WPO-001", existed: true });
+    expect(fake.changes).toEqual([{ model: "product.template", method: "write", ids: [bare.id], values: { default_code: "NFC-WPO-001" } }]);
+  });
+
+  it("does not ask when the client's file or the client gave a SKU: that says which product it is", async () => {
+    expect(await catalogProduct(client(fake), ours({ sku: "NFC-PLO-002" }))).toMatchObject({ existed: false, sku: "NFC-PLO-002" });
+  });
+});
+
 describe("the Odoo client", () => {
   it("does not reach an address that is not on the public internet, unless told it may", async () => {
     fake = await startFakeStore("19");
@@ -472,6 +561,42 @@ describe("publishing through the server", () => {
     expect(job.identity.sku).toMatch(/^NFC-[A-Z]{3}-001$/);
     expect(catalogRuns.at(-1)?.note).toBe("Simulated: nothing was written to Odoo.");
     expect((await browser.get("/api/info").expect(200)).body).toMatchObject({ agents: "simulated", liveAgents: [] });
+  });
+
+  it("asks the client about a product with a similar name, and goes on with their answer", async () => {
+    const { publish, browser } = await start({ writes: true });
+    const there = fake.seedProduct({ name: "PILLSYNC Weekly Pill Organizer", default_code: "NFC-PLO-001", list_price: 12 });
+    const read = async (jobId: string): Promise<Job> => (await browser.get(`/api/jobs/${jobId}`).expect(200)).body;
+    const answer = (job: Job, value: string) => browser.post(`/api/jobs/${job.jobId}/answers`).send({ questionId: job.questionsForClient.at(-1)!.id, answer: value });
+
+    const { job, catalogRuns } = await publish({ name: "PILLSYNC Color-Coded Pill Organizer", sku: "", price: 15 });
+    expect(job).toMatchObject({ status: "needs-answer", odooId: null, failure: null });
+    expect(job.questionsForClient.at(-1)).toMatchObject({
+      field: "odoo.match",
+      question: 'Is "PILLSYNC Color-Coded Pill Organizer" one of these products in your Odoo?',
+      blocking: true,
+      answer: null,
+      choices: [
+        { value: String(there.id), label: "PILLSYNC Weekly Pill Organizer", detail: "NFC-PLO-001 · $12.00" },
+        { value: "new", label: "No, it is a new product", detail: "We add it to Odoo with a SKU of its own." },
+      ],
+    });
+    expect(catalogRuns[0]).toMatchObject({ status: "succeeded", note: "Your Odoo has a product with a similar name, so we asked you before adding anything." });
+    expect(fake.changes).toEqual([]);
+
+    expect((await answer(job, "the first one").expect(400)).body.error.message).toBe("Choose one of the answers.");
+    expect((await read(job.jobId)).status).toBe("needs-answer");
+    expect((await answer(job, String(there.id)).expect(200)).body.status).toBe("publishing");
+    await server.orchestrator.drain();
+    expect(await read(job.jobId)).toMatchObject({ status: "live", odooId: there.id, identity: { sku: "NFC-PLO-001", price: 12 } });
+    expect(fake.changes).toEqual([]);
+
+    const second = (await publish({ name: "PILLSYNC Travel Pill Organizer", sku: "", price: 15 })).job;
+    expect(second.status).toBe("needs-answer");
+    await answer(second, "new").expect(200);
+    await server.orchestrator.drain();
+    expect((await read(second.jobId)).status).toBe("live");
+    expect(fake.tables["product.template"]).toHaveLength(2);
   });
 
   it("tries a product again later when Odoo is busy, instead of failing it for good", async () => {
