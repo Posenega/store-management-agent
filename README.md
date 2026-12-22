@@ -388,14 +388,14 @@ nothing is written to Odoo unless `ODOO_WRITES` is on.
 
 Not yet verified, and worth knowing:
 
-- **The Catalog agent has never written to a real Odoo.** It is tested
-  against a stand-in that behaves the way Odoo is documented to, on both
-  APIs. Three things only a real Odoo can settle: whether a product with
-  several variants keeps its own SKU after the variants get theirs; whether
-  the store's sync then makes the website draft; and whether the API key's
-  plan allows the calls at all. `try-odoo` on a test copy is the first real
-  test. Novafield's live Odoo was looked at, read-only, to shape the agent
-  (its fields, its SKUs, how its variants are priced); nothing was written.
+- **The Catalog agent has written to one real Odoo: a test copy of
+  Novafield's (Odoo 19, JSON-2 API), on 2026-12-13**, through `try-odoo`.
+  Lookups by SKU and by name worked, and a simple product and a product with
+  two variants were created; the variant product kept its own SKU and the
+  variants their different prices. Still unknown, and only the live Odoo can
+  show it: whether the store's sync makes the website draft from a product
+  the agent creates, and whether the live plan allows API access (the copy
+  ran as a trial). The older Odoo API is tested against a stand-in only.
 - **The Content agent has written two pages with a real model**, both from
   one Novafield Word file with Claude, on 2026-12-13 (about 12 cents and a
   minute each, with the reading). The second was right. Its last small
