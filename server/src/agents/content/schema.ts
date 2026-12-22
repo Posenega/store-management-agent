@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { Block, PageSpec, PanelItem } from "../../../../shared/product-schema";
 import { slugify } from "../../../../shared/sample-content";
 import type { JsonSchema } from "../../models/types";
+import type { ClientProfile } from "../../profiles";
 
 export const BLOCK_TYPES = ["h2", "lead", "h3", "p", "cards", "panels", "checks", "steps", "note", "warn", "spec", "box", "faq", "foot"] as const;
 type BlockType = (typeof BLOCK_TYPES)[number];
@@ -195,6 +196,43 @@ export interface PageContext {
   storeName: string;
   /** The store's categories. Empty when the store has none on record. */
   categories: string[];
+  /** The store's client profile, if it has one. */
+  profile?: ClientProfile | null;
+}
+
+/** The longest search title and description a page may have. */
+export const SEARCH_LIMITS = { title: 65, description: 160 } as const;
+
+/** Cuts a search description to size: after its last whole sentence when that keeps most of it, or else at a word. */
+function fitSentences(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const end = value.slice(0, max).lastIndexOf(". ");
+  return end > max * 0.6 ? value.slice(0, end + 1) : fit(value, max);
+}
+
+/**
+ * The parts of a client's house rules that must hold on every page whatever
+ * the model wrote: how the search title and description end, the tab titles,
+ * and the brand as the first row of the specification table.
+ */
+function applyProfile(page: PageSpec, profile: ClientProfile): void {
+  const { titleEnding, descriptionEnding } = profile.search;
+  // The model is told to leave the endings out. One it wrote anyway, or another store name after a "|", is replaced.
+  const title = page.seo.title.replace(/\s*\|[^|]*$/, "").trim();
+  if (title) page.seo.title = `${fit(title, SEARCH_LIMITS.title - titleEnding.length)}${titleEnding}`;
+  const at = page.seo.description.toLowerCase().lastIndexOf(descriptionEnding.toLowerCase());
+  const body = (at < 0 ? page.seo.description : page.seo.description.slice(0, at)).trim();
+  if (body) {
+    // Room for a full stop, a space and the ending.
+    const sentence = fitSentences(body, SEARCH_LIMITS.description - descriptionEnding.length - 2);
+    page.seo.description = `${sentence}${/[.!?]$/.test(sentence) ? "" : "."} ${descriptionEnding}`;
+  }
+
+  const [first, second] = page.tabs;
+  first.title = profile.page.firstTab;
+  second.title = (profile.page.secondTabs.find((tab) => tab.title.toLowerCase() === second.title.toLowerCase()) ?? profile.page.secondTabs[0]).title;
+  const table = first.blocks.find((block) => block.type === "spec");
+  if (table) table.rows = [["Brand", profile.brand], ...table.rows.filter(([label]) => label.trim().toLowerCase() !== "brand")];
 }
 
 /** Why an answer cannot be used as a page, or null when it can. */
@@ -248,11 +286,13 @@ export function toPage(answer: ContentAnswer, context: PageContext): { page: Pag
       { title: plain(answer.tab2Title, 40) || "Care & Safety", blocks: sections.tab2 },
     ],
     seo: {
-      title: fit(plain(answer.seoTitle, 200), 65),
-      description: fit(plain(answer.seoDescription, 400), 160),
+      // With a profile the ending still has to fit, so the cut is made there.
+      title: context.profile ? plain(answer.seoTitle, 200) : fit(plain(answer.seoTitle, 200), SEARCH_LIMITS.title),
+      description: context.profile ? plain(answer.seoDescription, 400) : fit(plain(answer.seoDescription, 400), SEARCH_LIMITS.description),
       focusKeywords: [keywords[0], keywords[1], keywords[2]],
     },
   };
+  if (context.profile) applyProfile(page, context.profile);
   const allowed = new Set<string>(REUSABLE_PARTS);
   return { page, reused: [...new Set(answer.reused.filter((part) => allowed.has(part)))] };
 }

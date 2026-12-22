@@ -132,6 +132,15 @@ describe.each(stores)("data store: $name", ({ open }) => {
     expect((await store.tenants.get("ai1"))?.name).toBe("Store ai1");
   });
 
+  it("keeps a store's client profile, and leaves a store without one as it was", async () => {
+    await store.tenants.insert(tenant("profile1"));
+    expect((await store.tenants.get("profile1"))?.profileId ?? null).toBeNull();
+    expect((await store.tenants.update("profile1", { profileId: "novafield" }))?.profileId).toBe("novafield");
+    expect((await store.tenants.get("profile1"))?.profileId).toBe("novafield");
+    expect((await store.tenants.update("profile1", { profileId: null }))?.profileId ?? null).toBeNull();
+    expect((await store.tenants.get("profile1"))?.name).toBe("Store profile1");
+  });
+
   it("allows one account per email", async () => {
     const user = { id: "u1", email: "owner@example.test", passwordHash: "hash", role: "client" as const, tenantId: "t1", createdAt: iso() };
     await store.users.insert(user);

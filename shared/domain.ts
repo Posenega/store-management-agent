@@ -164,6 +164,14 @@ export interface StoreSummary {
   /** The store owner's account: whether they have set their password yet, or are still only invited. */
   owner: StoreOwner;
   ai: StoreAi;
+  profile: StoreProfileChoice;
+}
+
+/** Whose house rules (voice, SKU letters, page layout, search endings) a store's products follow. The operator's setting. */
+export interface StoreProfileChoice {
+  /** The id of the store's client profile. Null: the general rules. */
+  using: string | null;
+  options: { id: string; label: string }[];
 }
 
 export interface StoreOwner {

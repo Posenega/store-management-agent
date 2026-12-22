@@ -12,14 +12,14 @@ decision (D001 onward) and handoff (H001 onward). Read both before planning.
   **Ask before merging.**
 - Only the founder approves scope or architecture. When a choice is his, ask;
   when you decide something yourself, record it in `docs/PROJECT_CONTEXT.md`
-  as "Claude's choice, for the founder to confirm". Next ids: D036, H012.
+  as "Claude's choice, for the founder to confirm". Next ids: D037, H013.
 - Refer to tasks by their tracker codes (A7, P1, ...). Codes never change.
 - Keep replies short and to the point. Elaborate only when asked.
 - Finish each piece fully: types, tests, build, and a browser check for any
   screen change. Say plainly what was not verified.
 - Say clearly what is simulated and what is real, in the app and in reports.
 - Client-specific rules (Novafield's voice, SKU letters, page layout) belong
-  in a client profile (task A9), never hard-coded.
+  in a client profile (`server/src/profiles/`), never hard-coded in an agent.
 - Cost is for the operator only. It is never sent to a client's browser.
 
 ## Safety
@@ -64,13 +64,13 @@ naming the model. Pull request bodies say what was checked and what was not.
 
 Real: Intake agent (A2) and Content agent (A4) when a model key is set; the
 Catalog agent (A3) when `ODOO_WRITES=true`. Simulated: images, the quality
-check, publishing to the website. 48 of 65 tracker tasks are done.
+check, publishing to the website. 49 of 65 tracker tasks are done, counting A9.
 
 Agreed order for what is left, and why:
 
-1. **A9** Novafield profile: small, and the Publisher needs its category
-   list, SEO title ending and page layout. Novafield's rules are in the
-   founder's `nova-product-page` skill.
+1. **A9** Novafield profile: built (H012). Novafield's store has to be given
+   it on the Stores screen. The shop's HTML and stylesheet are not in it: they
+   come with A8, from the founder's `nova-product-page` skill.
 2. **A8** Publisher: fills the WooCommerce draft and publishes, behind its
    own off switch. First chance to see whether the store's sync makes the
    draft and whether the live Odoo plan allows the API.

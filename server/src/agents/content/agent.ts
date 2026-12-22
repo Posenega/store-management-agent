@@ -12,8 +12,10 @@ import type { ModelRegistry } from "../../models/registry";
 import { ModelError, type ModelFile, type ModelProvider, type ModelRequest } from "../../models/types";
 import { AgentError, type Agents, type ContentResult, type Meter } from "../../pipeline/agents";
 import type { FileStorage } from "../../storage/storage";
+import { categoriesOf, findProfile } from "../../profiles";
 import { unsupportedNumbers } from "../checks";
 import { readProductFile } from "../intake/readFile";
+import { houseRules } from "./houseRules";
 import { checkAnswer, CONTENT_SCHEMA, ICONS, pageText, toPage, unusable } from "./schema";
 
 export const CONTENT_INSTRUCTIONS = `You write the product page for an online shop, from material you are given: facts recorded from the client's product document, the client's answers to questions, and the document itself.
@@ -146,7 +148,7 @@ const answered = (job: JobRecord): ClientQuestion[] => job.questionsForClient.fi
 
 export interface ContentInput {
   job: JobRecord;
-  store: Pick<TenantRecord, "name" | "categories">;
+  store: Pick<TenantRecord, "name" | "categories" | "profileId">;
   /** The client's (or the quality check's) request, when this is a rewrite. */
   note: string | null;
   /** The client's document, when it could be opened: as text, or as a PDF to attach. */
@@ -156,15 +158,19 @@ export interface ContentInput {
 /** Builds the request for a page, and the source text its numbers are checked against. */
 export function contentRequest(input: ContentInput, signal?: AbortSignal): { request: ModelRequest; sources: string[] } {
   const { job, store, note, document } = input;
+  const categories = categoriesOf(store);
+  const profile = findProfile(store.profileId);
   const { lines, sources } = material(job);
   const answers = answered(job);
   for (const item of answers) sources.push(item.answer ?? "");
   if (document?.text) sources.push(document.text);
   if (note) sources.push(note);
   sources.push(store.name);
+  // The brand and the search endings are put on the page by code, not claimed by the model.
+  if (profile) sources.push(profile.brand, profile.search.titleEnding, profile.search.descriptionEnding);
 
   const parts: string[] = [
-    `STORE\nName: ${store.name || "(not set)"}\nCategories: ${store.categories.length ? store.categories.join("; ") : "none on record: suggest a short category name"}`,
+    `STORE\nName: ${store.name || "(not set)"}\nCategories: ${categories.length ? categories.join("; ") : "none on record: suggest a short category name"}`,
     `PRODUCT\nName: ${job.identity.name}`,
     `FACTS, recorded from the client's document\n${lines.length ? lines.join("\n") : "(none)"}`,
   ];
@@ -176,7 +182,7 @@ export function contentRequest(input: ContentInput, signal?: AbortSignal): { req
   parts.push(note && job.page ? "Write the whole page again with the change made." : "Write the page.");
 
   return {
-    request: { system: CONTENT_INSTRUCTIONS, text: parts.join("\n\n"), files: document?.file ? [document.file] : [], schema: CONTENT_SCHEMA, schemaName: "product_page", maxOutputTokens: MAX_OUTPUT_TOKENS, signal },
+    request: { system: profile ? `${CONTENT_INSTRUCTIONS}\n\n${houseRules(profile)}` : CONTENT_INSTRUCTIONS, text: parts.join("\n\n"), files: document?.file ? [document.file] : [], schema: CONTENT_SCHEMA, schemaName: "product_page", maxOutputTokens: MAX_OUTPUT_TOKENS, signal },
     sources,
   };
 }
@@ -195,7 +201,7 @@ export interface WrittenPage extends ContentResult {
  */
 export async function writeWithModel(provider: ModelProvider, input: ContentInput, meter: Meter, signal?: AbortSignal): Promise<WrittenPage | ModelError> {
   const { request, sources } = contentRequest(input, signal);
-  const context = { productName: input.job.identity.name, storeName: input.store.name, categories: input.store.categories };
+  const context = { productName: input.job.identity.name, storeName: input.store.name, categories: categoriesOf(input.store), profile: findProfile(input.store.profileId) };
 
   const ask = async (text: string): Promise<{ page: PageSpec; reused: string[] } | ModelError> => {
     try {

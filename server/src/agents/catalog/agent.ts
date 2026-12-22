@@ -18,7 +18,8 @@ import type { TenantRecord } from "../../data/types";
 import type { Logger } from "../../logger";
 import { AgentError, type Agents, type CatalogResult } from "../../pipeline/agents";
 import { extraKey, planPrices, type PricePlan } from "./prices";
-import { nextSku, skuStem, typeLetters, variantSku } from "../../../../shared/sku";
+import { lettersForProduct, nextSku, skuStem, variantSku, type SkuLetters } from "../../../../shared/sku";
+import { findProfile, skuPrefixOf } from "../../profiles";
 
 /** Something about the client's Odoo that stops the product. `message` is written for the client. */
 export class CatalogProblem extends Error {
@@ -42,6 +43,8 @@ export interface CatalogInput {
   variants: ProductVariant[];
   /** The store's own SKU prefix, such as "NFC". May be empty. */
   skuPrefix: string;
+  /** The letters the client uses for each kind of product, from their profile. Without them, or for a new kind, they are worked out by rule. */
+  letters?: SkuLetters[];
   /** The generic name of the product ("weekly pill organizer"), for the letters of a new SKU. */
   kind: string;
 }
@@ -241,7 +244,7 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
   // 3. A SKU of the store's own, when the file gave none.
   let sku = input.sku;
   if (!sku) {
-    const stem = skuStem(input.skuPrefix, typeLetters(input.kind || input.name));
+    const stem = skuStem(input.skuPrefix, lettersForProduct(input.letters ?? [], input.kind, input.name));
     const inUse = [
       ...(await odoo.searchRead("product.product", [["default_code", "=like", `${literal(stem)}-%`], WITH_ARCHIVED], ["default_code"], { limit: 2000 })),
       ...(await odoo.searchRead("product.template", [["default_code", "=like", `${literal(stem)}-%`], WITH_ARCHIVED], ["default_code"], { limit: 2000 })),
@@ -362,7 +365,8 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
         productType: job.identity.productType,
         options: job.identity.options,
         variants: job.identity.variants,
-        skuPrefix: store.skuPrefix ?? "",
+        skuPrefix: skuPrefixOf(store),
+        letters: findProfile(store.profileId)?.sku.letters,
         kind: job.page?.seo.focusKeywords[0] ?? "",
       });
     } catch (error) {

@@ -417,6 +417,17 @@ describe("publishing through the server", () => {
     expect((await browser.get("/api/info").expect(200)).body).toMatchObject({ agents: "simulated", liveAgents: [] });
   });
 
+  it("gives a new product the prefix and letters of the store's client profile", async () => {
+    const { publish } = await start({ writes: true, prefix: "" });
+    const [tenant] = await server.store.tenants.list();
+    await server.store.tenants.update(tenant.id, { profileId: "novafield" });
+    const { job } = await publish({ name: "PILLBOX Weekly Pill Organizer", sku: "", price: 12 });
+    expect(job.status).toBe("live");
+    expect(job.identity.sku).toBe("NFC-PLO-001");
+    // Odoo keeps a simple product's code on its one variant.
+    expect(fake.tables["product.product"]).toMatchObject([{ default_code: "NFC-PLO-001" }]);
+  });
+
   it("creates the confirmed product in the store's Odoo, and shows the client what was done", async () => {
     const { browser, publish, waits } = await start({ writes: true });
     expect((await browser.get("/api/info").expect(200)).body).toMatchObject({ agents: "partly", liveAgents: ["catalog"] });

@@ -18,6 +18,7 @@ import {
   pharmacyStore,
   SAMPLE_ACCOUNTS,
   SAMPLE_INVITE,
+  SAMPLE_PROFILES,
   samplePlanUsage,
   sampleStore,
 } from "./fixtures";
@@ -40,6 +41,8 @@ interface Tenant {
   store: Store;
   jobs: Map<string, Job>;
   usage: PlanUsage;
+  /** The client profile the operator picked. */
+  profileId?: string | null;
 }
 
 interface PendingRedo {
@@ -223,6 +226,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       connections: { ...owner.store.connections },
       plan: { ...owner.usage },
       ai: copy(owner.store.ai),
+      profile: { using: owner.profileId ?? null, options: copy(SAMPLE_PROFILES) },
       owner: {
         email: account?.email ?? invite?.email ?? null,
         joined: hasJoined,
@@ -591,6 +595,16 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         const owner = tenants[tenantId];
         if (!owner) throw new ApiError("not-found", "This store could not be found.");
         owner.store.ai = pickAi(provider);
+        return summary(owner);
+      },
+
+      async setProfile(tenantId, profileId) {
+        await wait();
+        requireOperator();
+        const owner = tenants[tenantId];
+        if (!owner) throw new ApiError("not-found", "This store could not be found.");
+        if (profileId !== null && !SAMPLE_PROFILES.some((option) => option.id === profileId)) throw new ApiError("not-allowed", "Choose one of the client profiles on offer.");
+        owner.profileId = profileId;
         return summary(owner);
       },
 

@@ -35,6 +35,8 @@ export interface TenantRecord {
   logoAssetId: string | null;
   /** What the store's own SKUs start with. Absent or empty: new SKUs have no prefix. */
   skuPrefix?: string | null;
+  /** The client profile whose house rules the agents follow for this store (server/src/profiles). Null or absent: the general rules. */
+  profileId?: string | null;
   connections: Record<ConnectedSystem, ConnectionRecord>;
   /** Set when the client asked for their systems to be connected for them. */
   setupHelp: { note: string; at: string } | null;

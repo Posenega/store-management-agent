@@ -118,8 +118,28 @@ What the Content agent does:
   to fit.
 - An answer the client gives after the page was written is saved, and the
   page-confirmation screen offers "Update the page with my answers".
-- What is not there yet: the writing rules are general ones. A store's own
-  house rules (Novafield's, for example) wait for the client profile, task A9.
+- The writing rules are general ones. A store with a client profile gets its
+  own house rules on top of them (see below).
+
+Client profiles. What differs from one client to the next is data, in
+`server/src/profiles/`, and nothing of it is in the agents:
+
+- A profile holds the brand, the voice and wording rules, the page layout and
+  tab titles, the endings of the search title and description, the SKU prefix
+  and letters for each kind of product, and the categories. Novafield's is the
+  first and only one.
+- The operator gives a store its profile on the Stores screen ("Change", then
+  "House rules"). The client does not see or choose it. A store without one
+  keeps the general rules.
+- Voice and layout are instructions to the model. What must hold on every page
+  is put there by code: the search endings, the tab titles, and the brand as
+  the first specification row.
+- House rules never override what may be said, or the client's own wording.
+- The store's own settings win: its typed SKU prefix, and the categories read
+  from its shop. The profile's are used until those exist.
+- To add a client, add a file next to `novafield.ts` and list it in
+  `index.ts`. To see a page written by a profile's rules, without the app
+  (a paid model call): `npm --prefix server run write-page -- --profile=novafield <file> claude "Novafield Care Solutions"`.
 
 What the Catalog agent does. It is plain code, with no model, and it runs
 only after the client has confirmed both the page and the images.
@@ -257,6 +277,7 @@ server/                 The API and the workers (Express, TypeScript)
     accounts/           Sign-in and invitations
     auth/               Password hashing, the session cookie
     stores/             Store profile, connections, plan usage
+    profiles/           Client profiles: each client's house rules, as data
     jobs/               What a client can do with a product, and the rules
     pipeline/
       orchestrator.ts   The fixed state machine and the queue worker
@@ -429,7 +450,7 @@ Client screens: sign-in, invitation, first-run setup, products (grid, list,
 search), live, upload, the product screen with its agent graph and both
 confirmations, waiting list, activity, plan and usage, settings.
 
-Operator screens: stores (add a client, renew an invitation, change a plan), live (all stores or one), agents, runs (all stores
+Operator screens: stores (add a client, renew an invitation, change a plan, set the house rules), live (all stores or one), agents, runs (all stores
 or one), run detail, costs. Every cost figure is a sum of the same usage
 events, so the breakdowns always add up to the total.
 
