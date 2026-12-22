@@ -26,12 +26,13 @@ You need Node 22 or newer.
 npm run setup      # installs the client's and the server's packages (first time, and after pulling)
 ```
 
-Then one of three ways:
+Then one of four ways:
 
 | Command | What runs | Needs |
 |---|---|---|
 | `npm run dev` | The web app alone, on invented data in the browser. A reload resets it. | Nothing |
 | `npm run dev:full` | The web app and the server. The server keeps everything in memory and forgets it when stopped. Sample accounts are offered on the sign-in page, and connecting a store is simulated. | Nothing |
+| `npm run dev:odoo` | The same as `dev:full`, but **confirmed products are really created in a test copy of Odoo**. It connects to that one Odoo only, and refuses it unless its address says it is a test and Odoo itself marks the database as a test copy. The website stays simulated. | `ODOO_TEST_*` in `server/.env` |
 | `npm run dev:mongo` | The web app and the server, with MongoDB. Data stays. | MongoDB running, and `server/.env` (below) |
 
 Open the address the web app prints (http://localhost:5173).

@@ -12,6 +12,8 @@ import { StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorState, LoadingState } from "../components/ui/States";
+import { PublishedAlert } from "../components/product/PublishedAlert";
+import { useApiInfo } from "../hooks/useApiInfo";
 import { useActivity } from "../hooks/useActivity";
 import { useAsync } from "../hooks/useAsync";
 import { useJob } from "../hooks/useJob";
@@ -124,9 +126,7 @@ function Live({ job, odooNote }: { job: Job; odooNote: string | null }) {
   const images = [...job.images].sort((a, b) => a.position - b.position);
   return (
     <>
-      <Alert tone="success" title="This product is live on your website">
-        It is in Odoo and published in your shop.
-      </Alert>
+      <PublishedAlert info={useApiInfo()} odooNote={odooNote} />
       {odooNote && (
         <Card className="p-5">
           <h2 className="font-semibold">In Odoo</h2>

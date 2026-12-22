@@ -7,6 +7,7 @@
 // records which one it found.
 
 import type { ConnectionInput } from "../../../shared/domain";
+import { createOdooClient } from "./odooClient";
 import { OdooBusyError, odooRequest } from "./odooRequest";
 import { parseStoreAddress, safeRequest, UnsafeAddressError, type SafeFetchOptions, type SafeResponse } from "./safeFetch";
 
@@ -180,6 +181,41 @@ export function createLiveTester(options: SafeFetchOptions): ConnectionTester {
         if (error instanceof OdooBusyError) return { ok: false, message: "Odoo is busy just now. Wait a minute, then test again." };
         if (error instanceof Error && error.name === "TimeoutError") return { ok: false, message: `${label} took too long to answer. Try again in a moment.` };
         return { ok: false, message: unreachable(label) };
+      }
+    },
+  };
+}
+
+/**
+ * For trying the app against a test copy of an Odoo: only that one Odoo can be
+ * connected, and only while Odoo itself says it is a test copy. Odoo marks the
+ * copies it makes and switches off their webhooks, mail and scheduled jobs, so
+ * what is made there reaches nobody. The website is simulated.
+ */
+export function createTestCopyTester(only: { address: string; database: string }, options: SafeFetchOptions): ConnectionTester {
+  const live = createLiveTester(options);
+  const simulated = createSimulatedTester();
+  const same = (a: string, b: string) => {
+    try {
+      return parseStoreAddress(a, options).href === parseStoreAddress(b, options).href;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    async test(input) {
+      if (input.system !== "odoo") return simulated.test(input);
+      const { address, database, apiKey, login } = input.values;
+      if (!same(address, only.address) || database !== only.database) return { ok: false, message: "This server only connects to the test copy of Odoo it was started with." };
+      const outcome = await live.test(input);
+      if (!outcome.ok || !outcome.odoo) return outcome;
+      try {
+        const odoo = createOdooClient({ address: outcome.address ?? address, database, api: outcome.odoo.api, apiKey, login }, options);
+        const [mark] = await odoo.searchRead("ir.config_parameter", [["key", "=", "database.is_neutralized"]], ["value"]);
+        if (String(mark?.value).toLowerCase() === "true") return outcome;
+        return { ok: false, message: "This Odoo does not say it is a test copy, so nothing is written to it. In Odoo, duplicate the database for testing and use that one." };
+      } catch {
+        return { ok: false, message: "We could not check that this Odoo is a test copy, so nothing is written to it. Try again in a moment. The key's user has to be an administrator." };
       }
     },
   };

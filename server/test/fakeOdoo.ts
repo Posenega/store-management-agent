@@ -64,7 +64,7 @@ function likeToRegExp(pattern: string, flags: string, anchored: boolean): RegExp
 
 export async function startFakeStore(version: Version = "19"): Promise<FakeStore> {
   let nextId = 100;
-  const tables: FakeStore["tables"] = { "product.template": [], "product.product": [], "product.attribute": [], "product.attribute.value": [], "product.template.attribute.value": [] };
+  const tables: FakeStore["tables"] = { "product.template": [], "product.product": [], "product.attribute": [], "product.attribute.value": [], "product.template.attribute.value": [], "ir.config_parameter": [] };
   const fake = {
     version,
     tables,
