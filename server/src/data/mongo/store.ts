@@ -125,6 +125,7 @@ const runSchema = new Schema(
     error: { type: String, default: null },
     // Absent on runs with nothing to say, and on every run made before notes existed.
     note: { type: String },
+    warning: { type: String },
   },
   OPTIONS,
 );

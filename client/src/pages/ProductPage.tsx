@@ -12,6 +12,7 @@ import { StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorState, LoadingState } from "../components/ui/States";
+import { OdooResult } from "../components/product/OdooResult";
 import { PublishedAlert } from "../components/product/PublishedAlert";
 import { useApiInfo } from "../hooks/useApiInfo";
 import { useActivity } from "../hooks/useActivity";
@@ -20,6 +21,7 @@ import { useJob } from "../hooks/useJob";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { formatPrice } from "../lib/format";
 import { STATUS_META } from "../lib/status";
+import type { AgentRun } from "../types/domain";
 import type { Job } from "../types/product-schema";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.");
@@ -83,7 +85,7 @@ export function ProductPage() {
         {job.status === "awaiting-page-confirmation" && job.page && <PageConfirmation job={job} categories={categories} onJob={setJob} />}
         {job.status === "awaiting-image-confirmation" && <ImageConfirmation job={job} onJob={setJob} />}
         {job.status === "failed" && <Failed job={job} onJob={setJob} />}
-        {job.status === "live" && <Live job={job} odooNote={runs.find((run) => run.agent === "catalog" && run.status === "succeeded" && run.note)?.note ?? null} />}
+        {job.status === "live" && <Live job={job} odooRun={runs.find((run) => run.agent === "catalog" && run.status === "succeeded" && run.note) ?? null} />}
       </div>
     </>
   );
@@ -122,17 +124,12 @@ function Failed({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
   );
 }
 
-function Live({ job, odooNote }: { job: Job; odooNote: string | null }) {
+function Live({ job, odooRun }: { job: Job; odooRun: AgentRun | null }) {
   const images = [...job.images].sort((a, b) => a.position - b.position);
   return (
     <>
-      <PublishedAlert info={useApiInfo()} odooNote={odooNote} />
-      {odooNote && (
-        <Card className="p-5">
-          <h2 className="font-semibold">In Odoo</h2>
-          <p className="mt-1 text-sm text-muted">{odooNote}</p>
-        </Card>
-      )}
+      <PublishedAlert info={useApiInfo()} odooNote={odooRun?.note ?? null} />
+      {odooRun && <OdooResult run={odooRun} />}
       {images.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {images.map((image) => (

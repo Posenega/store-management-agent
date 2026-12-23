@@ -110,8 +110,9 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
     });
     try {
       const result = await Promise.race([call(meter, limit.signal), timedOut]);
-      const note = (result as { note?: unknown } | null)?.note;
-      await store.runs.finish(run.runId, { status: "succeeded", finishedAt: iso(), error: null, ...(typeof note === "string" && note ? { note: note.slice(0, 2000) } : {}) });
+      const { note, warning } = (result ?? {}) as { note?: unknown; warning?: unknown };
+      const kept = (name: "note" | "warning", value: unknown) => (typeof value === "string" && value ? { [name]: value.slice(0, 2000) } : {});
+      await store.runs.finish(run.runId, { status: "succeeded", finishedAt: iso(), error: null, ...kept("note", note), ...kept("warning", warning) });
       return result;
     } catch (error) {
       // Only a message written for the client is kept. Anything else is logged and replaced.

@@ -7,6 +7,7 @@ import type { AgentRun } from "../../shared/domain";
 import type { Job, ProductOption, ProductVariant } from "../../shared/product-schema";
 import { checkSkuPrefix, nextSku, skuStem, typeLetters, variantSku } from "../../shared/sku";
 import { catalogProduct, likeness, SimilarProducts, CatalogProblem, findWebsiteDraft, type CatalogInput } from "../src/agents/catalog/agent";
+import { missingVariants } from "../src/agents/catalog/compareVariants";
 import { extraKey, planPrices } from "../src/agents/catalog/prices";
 import { loadConfig } from "../src/config";
 import { createOdooClient, OdooError, type OdooClient } from "../src/connections/odooClient";
@@ -267,9 +268,15 @@ describe.each([
     expect(fake.tables["product.product"].map((row) => row.default_code)).toEqual(["NFC-CUS-002-38CM", "NFC-CUS-002-46CM"]);
     expect(fake.tables["product.template.attribute.value"].map((row) => row.price_extra)).toEqual([0, 3]);
 
-    // And once finished, another run leaves it alone.
+    // And once finished, another run leaves it alone, with nothing to warn about.
     const before = fake.changes.length;
-    expect(await catalogProduct(client(fake), cushion())).toMatchObject({ existed: true });
+    const again = await catalogProduct(client(fake), cushion());
+    expect(again).toMatchObject({ existed: true });
+    expect(again).not.toHaveProperty("warning");
+    // With one more in the file, that one is named and still nothing is written.
+    const more = cushion({ options: [{ name: "Size", values: ["38 cm", "46 cm", "52 cm"] }], variants: [variant({ Size: "38 cm" }, 15), variant({ Size: "46 cm" }, 18), variant({ Size: "52 cm" }, 21)] });
+    expect((await catalogProduct(client(fake), more)).warning).toBe("Your file has 3 variants. We did not find 1 of them on this product in Odoo: 52 cm. We did not add them. If you sell them, add them to the product in Odoo.");
+    expect((await catalogProduct(client(fake), { ...more, sku: "" })).warning).toContain("52 cm");
     expect(fake.changes).toHaveLength(before);
   });
 
@@ -304,6 +311,31 @@ describe.each([
     expect(refused).toMatchObject({ kind: "refused", message: "Missing required value for the field 'Vendor'." });
     for (const error of [wrongKey, refused]) expect(JSON.stringify([error.message, error.stack])).not.toContain("odoo-wrong-key");
     expect(templates()).toHaveLength(0);
+  });
+});
+
+describe("which variants a product in Odoo does not have", () => {
+  const ours = (...list: [string, string][]) => list.map(([sku, value]) => ({ sku, values: [value] }));
+  const missing = (a: { sku: string; values: string[] }[], b: { sku: string; values: string[] }[]) => missingVariants(a, b).map((item) => item.values.join(" / "));
+
+  it("gets Novafield's NOVASHIELD right: 18 in the file, 7 in Odoo, written differently on each side", () => {
+    const file = ours(["KRP/FL-530131", "Adult Hand"], ["KRP/FL-530231", "Adult Short Arm"], ["KRP/FL-530232", "Adult Wide Short Arm"], ["KRP/FL-530331", "Adult Long Arm"], ["KRP/FL-530631", "Adult Ankle"], ["KRP/FL-530531", "Adult Short Leg"], ["KRP/FL-530533", "Adult Short Leg – L"], ["KRP/FL-530532", "Adult Wide Short Leg"], ["KRP/FL-530431", "Adult Long Leg"], ["KRP/FL-530433", "Adult Long Leg – L"], ["KRP/FL-531030", "Adult IV & PICC Lines – S"], ["KRP/FL-531032", "Adult IV & PICC Lines – L"], ["KRP/FL-520230", "Pediatric Arm – S"], ["KRP/FL-520231", "Pediatric Arm – M"], ["KRP/FL-520232", "Pediatric Arm – L"], ["KRP/FL-520530", "Pediatric Leg – S"], ["KRP/FL-520531", "Pediatric Leg – M"], ["KRP/FL-520532", "Pediatric Leg – L"]);
+    const odoo = ours(["NFC-CST-001-520230", "Pediatric Arm S (340 x 240 mm)"], ["NFC-CST-001-520530", "Pediatric Leg S (320 x 286 mm)"], ["NFC-CST-001-520531", "Pediatric Leg M (500 x 340 mm)"], ["NFC-CST-001-530231", "Adult Short Arm (570 x 240 mm)"], ["NFC-CST-001-530232", "Adult Wide Short Arm (620 x 290 mm)"], ["NFC-CST-001-530531", "Adult Short Leg (660 x 440 mm)"], ["NFC-CST-001-530631", "Adult Ankle (310 x 360 mm)"]);
+    const expected = ["Adult Hand", "Adult Long Arm", "Adult Short Leg – L", "Adult Wide Short Leg", "Adult Long Leg", "Adult Long Leg – L", "Adult IV & PICC Lines – S", "Adult IV & PICC Lines – L", "Pediatric Arm – M", "Pediatric Arm – L", "Pediatric Leg – L"];
+    expect(missing(file, odoo)).toEqual(expected);
+    // By the names alone, and by the maker's numbers alone.
+    expect(missing(file.map((item) => ({ ...item, sku: "" })), odoo)).toEqual(expected);
+    expect(missing(file, odoo.map((item, index) => ({ ...item, values: [`Model ${index}`] })))).toEqual(expected);
+  });
+
+  it("matches sizes, the order of options and values every variant shares, but not different packs", () => {
+    const at = (sku: string, ...values: string[]) => ({ sku, values });
+    expect(missing([at("", "Small", "Grey"), at("", "Large", "Blue")], [at("X-1", "GREY", "S", "PVC"), at("X-2", "Red", "L", "PVC")])).toEqual(["Large / Blue"]);
+    expect(missing([at("", "Pack (10)"), at("", "Pack (20)")], [at("", "Pack (10)"), at("", "Pack (50)")])).toEqual(["Pack (20)"]);
+    // One in Odoo cannot stand for two of ours, and a number two variants share proves nothing.
+    expect(missing([at("", "Small"), at("", "S")], [at("", "Small"), at("", "Blue")])).toEqual(["S"]);
+    expect(missing([at("A-10000", "Red"), at("B-10000", "Blue")], [at("C-10000", "Green"), at("D-7", "Pink")])).toEqual(["Red", "Blue"]);
+    expect(missing([at("", "Red"), at("", "Blue")], [at("X-1")])).toEqual(["Red", "Blue"]);
   });
 });
 

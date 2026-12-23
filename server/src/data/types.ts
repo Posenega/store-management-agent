@@ -205,7 +205,7 @@ export interface DataStore {
   runs: {
     insert(run: AgentRun): Promise<void>;
     /** Closes a run that is still running. A run already closed (for example as interrupted) is left as it is. */
-    finish(runId: string, result: { status: "succeeded" | "failed"; finishedAt: string; error: string | null; note?: string | null }): Promise<void>;
+    finish(runId: string, result: { status: "succeeded" | "failed"; finishedAt: string; error: string | null; note?: string | null; warning?: string | null }): Promise<void>;
     /** Marks every unfinished run of a job as failed. Used when a worker died half-way. */
     failRunning(jobId: string, finishedAt: string, error: string): Promise<number>;
     /** Newest first. */

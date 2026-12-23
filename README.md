@@ -161,7 +161,8 @@ only after the client has confirmed both the page and the images.
 - **A product already in Odoo is used as it is.** It is looked up by SKU, on
   products and on variants, archived ones included. If it is there, nothing
   about it is changed: Odoo's name, price and stock stand, and the product in
-  the app then shows Odoo's SKU and price.
+  the app then shows Odoo's SKU and price. If the file has variants that
+  product does not have in Odoo, the client is told which; none are added.
 - **No SKU in the file.** The agent looks in Odoo for a product with the same
   name (case, punctuation and spacing aside) and uses its SKU. If there is
   none, it gives the product the next free SKU in the store's pattern,

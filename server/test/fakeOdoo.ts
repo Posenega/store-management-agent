@@ -85,6 +85,8 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
       const variants = variantsOf(row.id, row.active === false);
       return (variants.length === 1 ? variants[0].default_code : row.default_code) || false;
     }
+    // A value on a product carries the name of the attribute's value.
+    if (model === "product.template.attribute.value" && field === "name") return tables["product.attribute.value"].find((item) => item.id === row.product_attribute_value_id)?.name ?? false;
     const value = row[field];
     // A link to another record comes back as [id, name].
     if (["product_tmpl_id", "attribute_id", "product_attribute_value_id"].includes(field) && typeof value === "number") return [value, `record ${value}`];

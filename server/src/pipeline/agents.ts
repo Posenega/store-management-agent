@@ -88,6 +88,8 @@ export interface CatalogResult {
   variants?: { optionValues: Record<string, string>; sku: string; odooId: number }[];
   /** What was done, in plain sentences. Kept on the record of the run. */
   note?: string;
+  /** Something the client should look into. Shown to them, and kept on the run. */
+  warning?: string;
 }
 
 export interface Agents {

@@ -276,10 +276,10 @@ describe.each(stores)("data store: $name", ({ open }) => {
 
     await store.runs.insert(run("r-note", "j-sku", "t-sku", iso(1000)));
     await store.runs.insert(run("r-plain", "j-sku", "t-sku", iso(2000)));
-    await store.runs.finish("r-note", { status: "succeeded", finishedAt: iso(1500), error: null, note: "Created in Odoo as NFC-BST-001." });
+    await store.runs.finish("r-note", { status: "succeeded", finishedAt: iso(1500), error: null, note: "Created in Odoo as NFC-BST-001.", warning: "One variant is missing." });
     await store.runs.finish("r-plain", { status: "succeeded", finishedAt: iso(2500), error: null });
     const [plain, noted] = await store.runs.listByJob("j-sku");
-    expect(noted).toEqual({ ...run("r-note", "j-sku", "t-sku", iso(1000)), status: "succeeded", finishedAt: iso(1500), note: "Created in Odoo as NFC-BST-001." });
+    expect(noted).toEqual({ ...run("r-note", "j-sku", "t-sku", iso(1000)), status: "succeeded", finishedAt: iso(1500), note: "Created in Odoo as NFC-BST-001.", warning: "One variant is missing." });
     // A run with nothing to say comes back without the field at all.
     expect(plain).toEqual({ ...run("r-plain", "j-sku", "t-sku", iso(2000)), status: "succeeded", finishedAt: iso(2500) });
   });

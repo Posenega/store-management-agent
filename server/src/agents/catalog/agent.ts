@@ -18,6 +18,7 @@ import type { TenantRecord } from "../../data/types";
 import type { Logger } from "../../logger";
 import { AgentError, type Agents, type CatalogQuestion, type CatalogResult } from "../../pipeline/agents";
 import { extraKey, planPrices, type PricePlan } from "./prices";
+import { missingVariants } from "./compareVariants";
 import { lettersForProduct, nextSku, skuStem, variantSku, type SkuLetters } from "../../../../shared/sku";
 import { findProfile, skuPrefixOf } from "../../profiles";
 
@@ -71,6 +72,8 @@ export interface CatalogOutcome {
   variants: { optionValues: Record<string, string>; sku: string; odooId: number }[];
   /** What was done, in plain sentences, for the record of the run. */
   notes: string[];
+  /** Something the client should look into, such as variants their Odoo does not have. */
+  warning?: string;
 }
 
 const WITH_ARCHIVED = ["active", "in", [true, false]];
@@ -266,6 +269,22 @@ async function finishVariants(odoo: OdooClient, templateId: number, input: Catal
   return done;
 }
 
+/** The most missing variants named one by one. */
+const MAX_NAMED = 30;
+
+/** Says which variants of the file a product already in Odoo does not have. Null when it has them all. Only reads. */
+async function missingInOdoo(odoo: OdooClient, template: Template, input: CatalogInput): Promise<string | null> {
+  const rows = await odoo.read("product.product", template.variantIds, ["default_code", "product_template_attribute_value_ids"]);
+  const links = await odoo.read("product.template.attribute.value", [...new Set(rows.flatMap((row) => idsOf(row.product_template_attribute_value_ids)))], ["name"]);
+  const nameOf = new Map(links.map((link) => [idOf(link.id), text(link.name)]));
+  const theirs = rows.map((row) => ({ sku: text(row.default_code), values: idsOf(row.product_template_attribute_value_ids).map((id) => nameOf.get(id) ?? "").filter(Boolean) }));
+  const missing = missingVariants(input.variants.map((variant) => ({ sku: variant.sku, values: input.options.map((option) => variant.optionValues[option.name] ?? "").filter(Boolean) })), theirs);
+  if (missing.length === 0) return null;
+  const named = missing.slice(0, MAX_NAMED).map((variant) => variant.values.join(" / ") || variant.sku);
+  const more = missing.length - named.length;
+  return `Your file has ${input.variants.length} variants. We did not find ${missing.length} of them on this product in Odoo: ${named.join(", ")}${more > 0 ? `, and ${more} more` : ""}. We did not add them. If you sell them, add them to the product in Odoo.`;
+}
+
 /** Puts one product into Odoo, or finds it there. Everything the Catalog agent decides is in here. */
 export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Promise<CatalogOutcome> {
   const notes: string[] = [];
@@ -274,9 +293,10 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
     const taken = new Set<string>(input.variants.map((variant) => variant.sku).filter(Boolean));
     return input.variants.map((variant) => variant.sku || variantSku(parent, variant.optionValues, taken));
   };
-  const existing = (template: Template, how: string): CatalogOutcome => {
+  const existing = async (template: Template, how: string): Promise<CatalogOutcome> => {
     if (!template.active) throw new CatalogProblem(`This product is in your Odoo${template.code ? ` as ${template.code}` : ""}, but it is archived there. Restore it in Odoo and try again, or contact us.`);
-    return { odooId: template.id, sku: template.code || input.sku, price: template.listPrice, existed: true, variants: [], notes: [`${how} Nothing was changed in Odoo: its name, price and stock there stand.`] };
+    const warning = variable ? await missingInOdoo(odoo, template, input) : null;
+    return { odooId: template.id, sku: template.code || input.sku, price: template.listPrice, existed: true, variants: [], notes: [`${how} Nothing was changed in Odoo: its name, price and stock there stand.`], ...(warning ? { warning } : {}) };
   };
 
   // 1. By SKU.
@@ -493,6 +513,6 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
       outcome.notes.push(draftNote(check, waitMs));
     }
     deps.logger.info({ jobId: job.jobId, odooId: outcome.odooId, existed: outcome.existed }, "The Catalog agent finished.");
-    return { odooId: outcome.odooId, sku: outcome.sku, price: outcome.price, existed: outcome.existed, variants: outcome.variants, note: outcome.notes.filter(Boolean).join(" ") };
+    return { odooId: outcome.odooId, sku: outcome.sku, price: outcome.price, existed: outcome.existed, variants: outcome.variants, note: outcome.notes.filter(Boolean).join(" "), warning: outcome.warning };
   };
 }

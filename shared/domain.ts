@@ -121,6 +121,8 @@ export interface AgentRun {
   error: string | null;
   /** What the run did, in plain sentences, when the agent has something to say (the Catalog agent does). */
   note?: string | null;
+  /** Something the client should look into, such as variants their Odoo does not have. */
+  warning?: string | null;
 }
 
 /** One billable call. Costs are summed from these, never stored twice. */

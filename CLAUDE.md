@@ -12,7 +12,7 @@ decision (D001 onward) and handoff (H001 onward). Read both before planning.
   **Ask before merging.**
 - Only the founder approves scope or architecture. When a choice is his, ask;
   when you decide something yourself, record it in `docs/PROJECT_CONTEXT.md`
-  as "Claude's choice, for the founder to confirm". Next ids: D041, H013.
+  as "Claude's choice, for the founder to confirm". Next ids: D042, H013.
 - Refer to tasks by their tracker codes (A7, P1, ...). Codes never change.
 - Keep replies short and to the point. Elaborate only when asked.
 - Finish each piece fully: types, tests, build, and a browser check for any
