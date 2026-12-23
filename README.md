@@ -26,12 +26,13 @@ You need Node 22 or newer.
 npm run setup      # installs the client's and the server's packages (first time, and after pulling)
 ```
 
-Then one of three ways:
+Then one of four ways:
 
 | Command | What runs | Needs |
 |---|---|---|
 | `npm run dev` | The web app alone, on invented data in the browser. A reload resets it. | Nothing |
 | `npm run dev:full` | The web app and the server. The server keeps everything in memory and forgets it when stopped. Sample accounts are offered on the sign-in page, and connecting a store is simulated. | Nothing |
+| `npm run dev:odoo` | The same as `dev:full`, but **confirmed products are really created in a test copy of Odoo**. It connects to that one Odoo only, and refuses it unless its address says it is a test and Odoo itself marks the database as a test copy. The website stays simulated. | `ODOO_TEST_*` in `server/.env` |
 | `npm run dev:mongo` | The web app and the server, with MongoDB. Data stays. | MongoDB running, and `server/.env` (below) |
 
 Open the address the web app prints (http://localhost:5173).
@@ -105,9 +106,18 @@ What the Content agent does:
   the Intake agent recorded, the client's answers, and the client's document.
 - It may only say what those sources say. It is told never to add a typical
   value, convert a unit or promise a health result.
-- **The client's own wording is used as written** where the document already
-  holds usable copy, such as a short description or a tagline. The client can
-  still ask for any part to be written again ("Ask for changes").
+- **It does the copywriting.** The document gives the facts, not the copy: the
+  product's title, the short description, the description and the search fields
+  are all written afresh, even when the document holds finished copy. Numbers,
+  model names, specification values and safety instructions stay exact.
+- The title it writes becomes the product's name. What the file called the
+  product is kept, to recognize it in Odoo. A name the client typed stands.
+- Code that uses no model compares the copy with the document. Lines taken over
+  from it (eight words in a row, or a whole line of five or more), and headings
+  with nothing under them, send the page back once. Care, safety,
+  specifications and the "Good to know" note are not compared.
+- The client can ask for any part to be written again, or for their own wording
+  to be used ("Ask for changes").
 - After the model answers, code that uses no model checks every number on
   the page against the sources. A number no source states sends the page back
   once for correction. If it is still there, the client is asked to check it.
@@ -118,8 +128,28 @@ What the Content agent does:
   to fit.
 - An answer the client gives after the page was written is saved, and the
   page-confirmation screen offers "Update the page with my answers".
-- What is not there yet: the writing rules are general ones. A store's own
-  house rules (Novafield's, for example) wait for the client profile, task A9.
+- The writing rules are general ones. A store with a client profile gets its
+  own house rules on top of them (see below).
+
+Client profiles. What differs from one client to the next is data, in
+`server/src/profiles/`, and nothing of it is in the agents:
+
+- A profile holds the brand, the voice and wording rules, the page layout and
+  tab titles, the endings of the search title and description, the SKU prefix
+  and letters for each kind of product, and the categories. Novafield's is the
+  first and only one.
+- The operator gives a store its profile on the Stores screen ("Change", then
+  "House rules"). The client does not see or choose it. A store without one
+  keeps the general rules.
+- Voice and layout are instructions to the model. What must hold on every page
+  is put there by code: the search endings, the tab titles, and the brand as
+  the first specification row.
+- House rules never override what may be said, or the rule to write afresh.
+- The store's own settings win: its typed SKU prefix, and the categories read
+  from its shop. The profile's are used until those exist.
+- To add a client, add a file next to `novafield.ts` and list it in
+  `index.ts`. To see a page written by a profile's rules, without the app
+  (a paid model call): `npm --prefix server run write-page -- --profile=novafield <file> claude "Novafield Care Solutions"`.
 
 What the Catalog agent does. It is plain code, with no model, and it runs
 only after the client has confirmed both the page and the images.
@@ -131,12 +161,19 @@ only after the client has confirmed both the page and the images.
 - **A product already in Odoo is used as it is.** It is looked up by SKU, on
   products and on variants, archived ones included. If it is there, nothing
   about it is changed: Odoo's name, price and stock stand, and the product in
-  the app then shows Odoo's SKU and price.
+  the app then shows Odoo's SKU and price. If the file has variants that
+  product does not have in Odoo, the client is told which; none are added.
 - **No SKU in the file.** The agent looks in Odoo for a product with the same
   name (case, punctuation and spacing aside) and uses its SKU. If there is
   none, it gives the product the next free SKU in the store's pattern,
   PREFIX-LLL-NNN: the store's prefix (Settings, Your store), three letters
   from the kind of product, and a running number.
+- **A similar name in Odoo.** With no SKU, and no product of exactly that name,
+  the agent looks for similar ones: a shared model name (PILLSYNC), all the
+  words of one name in the other, or most words the same. If it finds any, it
+  writes nothing and asks the client which one this is, or whether it is new.
+  The product waits as "Needs your answer" and goes on publishing after the
+  answer. When a SKU was given, nothing is asked: the SKU decides.
 - **A new product** is created as goods kept in stock, with its name, SKU and
   price (0 when there is none). Taxes, category and everything else are left
   at Odoo's defaults. Which field marks goods differs between Odoo versions;
@@ -257,6 +294,7 @@ server/                 The API and the workers (Express, TypeScript)
     accounts/           Sign-in and invitations
     auth/               Password hashing, the session cookie
     stores/             Store profile, connections, plan usage
+    profiles/           Client profiles: each client's house rules, as data
     jobs/               What a client can do with a product, and the rules
     pipeline/
       orchestrator.ts   The fixed state machine and the queue worker
@@ -315,6 +353,10 @@ written while the rest is still simulated.
   also needs the user's login email; the test asks for it only when it is
   needed. Which API a store answered on is saved with the connection, for the
   Catalog agent to use.
+- **A busy Odoo.** Odoo's hosting turns requests away when several arrive at
+  once (status 429). Such a request was not carried out, so it is sent again
+  after about 1, 2 and 4 seconds. If Odoo is still busy, the connection test
+  says so, and a product being published is tried again later.
 - **Files.** Uploads are checked on the server (type, size, count; photos by
   their content, not their name), written once, and never changed. They are
   on disk under `STORAGE_DIR` today, behind an interface an object store can
@@ -346,7 +388,7 @@ object store for files, backups).
   move.
 - **Facts are never guessed.** If the client's file does not state something,
   the field stays empty and a question is raised. Only a missing product name
-  stops a product.
+  stops a product at that point.
 - **The client chooses how images are made.** "Create images for me", or "Use
   my photos as they are". Own photos still get a short confirmation: main
   image and order.
@@ -429,7 +471,7 @@ Client screens: sign-in, invitation, first-run setup, products (grid, list,
 search), live, upload, the product screen with its agent graph and both
 confirmations, waiting list, activity, plan and usage, settings.
 
-Operator screens: stores (add a client, renew an invitation, change a plan), live (all stores or one), agents, runs (all stores
+Operator screens: stores (add a client, renew an invitation, change a plan, set the house rules), live (all stores or one), agents, runs (all stores
 or one), run detail, costs. Every cost figure is a sum of the same usage
 events, so the breakdowns always add up to the total.
 

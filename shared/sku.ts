@@ -32,6 +32,44 @@ export function typeLetters(text: string): string {
   return letters.slice(0, 3).padEnd(3, "X");
 }
 
+/** The letters one client uses for a kind of product, and the names that kind goes by. */
+export interface SkuLetters {
+  letters: string;
+  kinds: string[];
+}
+
+/** A text as plain words, with a plural "s" taken off, so "Pillows" and "pillow" compare equal. */
+const kindWords = (text: string): string[] =>
+  text
+    .normalize("NFKD")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map((word) => (word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word));
+
+/**
+ * The letters a client's own table gives a product, from a text that names it.
+ * The longest name found wins ("toilet safety frame" over "frame"); of two as
+ * long, the later one, because English puts the kind last ("wheelchair
+ * cushion" is a cushion). Null when the table has nothing for it.
+ */
+export function lettersFor(table: SkuLetters[], text: string): string | null {
+  const words = kindWords(text);
+  let best: { letters: string; length: number; at: number } | null = null;
+  for (const { letters, kinds } of table) {
+    for (const kind of kinds.map(kindWords)) {
+      for (let at = 0; at + kind.length <= words.length; at++) {
+        if (!kind.every((word, index) => words[at + index] === word)) continue;
+        if (!best || kind.length > best.length || (kind.length === best.length && at > best.at)) best = { letters, length: kind.length, at };
+      }
+    }
+  }
+  return best?.letters ?? null;
+}
+
+/** The three letters for a product: the client's own for that kind, or else worked out by rule. `kind` is its generic name, and may be empty. */
+export const lettersForProduct = (table: SkuLetters[], kind: string, name: string): string => lettersFor(table, kind) ?? lettersFor(table, name) ?? typeLetters(kind || name);
+
 /** The start of a store's SKUs for one kind of product, such as "NFC-TSF". */
 export const skuStem = (prefix: string, letters: string): string => [prefix, letters].filter(Boolean).join("-");
 

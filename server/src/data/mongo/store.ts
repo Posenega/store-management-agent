@@ -24,6 +24,8 @@ const tenantSchema = new Schema(
     logoAssetId: { type: String, default: null },
     // Absent on a store created before SKUs could be assigned. Read as "no prefix".
     skuPrefix: { type: String },
+    // Absent on a store created before client profiles existed. Read as "no profile".
+    profileId: { type: String },
     connections: { type: Mixed, required: true },
     setupHelp: { type: Mixed, default: null },
     setupComplete: { type: Boolean, required: true },
@@ -123,6 +125,7 @@ const runSchema = new Schema(
     error: { type: String, default: null },
     // Absent on runs with nothing to say, and on every run made before notes existed.
     note: { type: String },
+    warning: { type: String },
   },
   OPTIONS,
 );

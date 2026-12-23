@@ -4,11 +4,14 @@
 //   npm --prefix server run write-page -- ~/Desktop/product.docx
 //   npm --prefix server run write-page -- ~/Desktop/product.docx claude "Novafield Care Solutions"
 //   npm --prefix server run write-page -- ~/Desktop/product.docx claude "Novafield" "Rewrite the short description."
+//   npm --prefix server run write-page -- --profile=novafield ~/Desktop/product.docx claude "Novafield Care Solutions"
 //
 // The second word picks the model provider (claude, openai or gemini; "default"
 // for the default one). The third is the store's name, used in the search
 // title. The fourth is an optional request for a change, made after the page
-// is first written. These are real, paid calls: one to read the file, one to
+// is first written. --profile, anywhere on the line, writes the page by that
+// client profile's house rules, as the app does for a store that has it.
+// These are real, paid calls: one to read the file, one to
 // write the page, and one more for each correction or change. The file is sent
 // to that provider and to nobody else. Nothing is read from or written to the
 // database.
@@ -22,13 +25,20 @@ import { intakeRequest, readWithModel } from "../agents/intake/agent";
 import { readProductFile } from "../agents/intake/readFile";
 import { loadConfig } from "../config";
 import type { JobRecord } from "../data/types";
+import { describeProfile, findProfile } from "../profiles";
 import { createModelRegistry } from "../models/registry";
 import { ModelError } from "../models/types";
 import { AgentError, type Charge } from "../pipeline/agents";
 
-const [path, wantedArg, storeName = "Your Store", change] = process.argv.slice(2);
+const FLAG = "--profile=";
+const profileId = process.argv.find((arg) => arg.startsWith(FLAG))?.slice(FLAG.length) ?? null;
+const [path, wantedArg, storeName = "Your Store", change] = process.argv.slice(2).filter((arg) => !arg.startsWith("--profile"));
+if (process.argv.some((arg) => arg.startsWith("--profile")) && !findProfile(profileId)) {
+  console.error(`Give a client profile there is, such as --profile=novafield. There is: ${describeProfile(null).options.map((option) => option.id).join(", ")}.`);
+  process.exit(1);
+}
 if (!path) {
-  console.error('Give the file to write a page for:  npm --prefix server run write-page -- path/to/file.docx [claude|openai|gemini|default] ["Store name"] ["A change to make"]');
+  console.error('Give the file to write a page for:  npm --prefix server run write-page -- path/to/file.docx [claude|openai|gemini|default] ["Store name"] ["A change to make"] [--profile=novafield]');
   process.exit(1);
 }
 const wanted = wantedArg && wantedArg !== "default" ? (wantedArg as AiProviderId) : null;
@@ -75,11 +85,12 @@ try {
     questionsForClient: [],
     page: null,
   } as unknown as JobRecord;
-  const store = { name: storeName, categories: [] };
+  const store = { name: storeName, categories: [], profileId };
 
   const show = (title: string, written: Exclude<Awaited<ReturnType<typeof writeWithModel>>, ModelError>) => {
-    console.log(`\n${title}\n${"=".repeat(title.length)}\n${outline(written.page)}\n`);
-    console.log(`Taken from the client's own wording: ${written.reused.length ? written.reused.join(", ") : "nothing"}`);
+    console.log(`\n${title}\n${"=".repeat(title.length)}\nproductName: ${written.name}\n${outline(written.page)}\n`);
+    console.log(`Lines still taken from the file instead of written afresh: ${written.copied.length ? written.copied.map((line) => `\n  - ${line}`).join("") : "none"}`);
+    console.log(`Headings with nothing under them: ${written.empty.length ? written.empty.join(", ") : "none"}`);
     console.log(`Numbers on the page that the file does not state: ${written.unsupported.length ? `${written.unsupported.join(", ")}  (the client would be asked to check them)` : "none"}`);
   };
 

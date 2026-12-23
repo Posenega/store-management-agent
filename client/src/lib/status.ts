@@ -26,7 +26,7 @@ export const STATUS_META: Record<JobStatus, StatusMeta> = {
   "awaiting-page-confirmation": { label: "Confirm the page", hint: "Review the product page and confirm it.", tone: "wait", turn: "client" },
   "awaiting-image-confirmation": { label: "Confirm the images", hint: "Review the images and confirm them.", tone: "wait", turn: "client" },
   publishing: { label: "Publishing", hint: "We are adding the product to your store.", tone: "work", turn: "system" },
-  live: { label: "Live", hint: "This product is on your website.", tone: "ok", turn: "done" },
+  live: { label: "Live", hint: "Every step is done. Open it to see what was added where.", tone: "ok", turn: "done" },
   failed: { label: "Needs attention", hint: "Something went wrong. You can try again.", tone: "bad", turn: "client" },
 };
 

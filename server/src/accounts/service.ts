@@ -102,6 +102,7 @@ export async function createStoreWithInvite(ctx: Context, input: Partial<NewStor
     plan,
     // No pick yet: the store uses the operator's default model until its owner chooses one.
     ai: { provider: null },
+    profileId: null,
     createdAt: ctx.now().toISOString(),
   });
   return issueInvite(ctx, tenantId, email);

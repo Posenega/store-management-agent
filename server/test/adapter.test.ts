@@ -194,6 +194,16 @@ describe("the web app's client against the server", () => {
     expect((await refusal(operator.operator.setAiProvider(store.tenantId, "openai"))).message).toBe("There is no AI model to choose yet.");
   });
 
+  it("gives a store a client profile", async () => {
+    const operator = browser();
+    await operator.signIn(OPERATOR, PASSWORD);
+    const [store] = await operator.operator.listStores();
+    expect(store.profile).toMatchObject({ using: null, options: [{ id: "novafield" }] });
+    expect((await operator.operator.setProfile(store.tenantId, "novafield")).profile.using).toBe("novafield");
+    expect((await refusal(operator.operator.setProfile(store.tenantId, "nobody"))).message).toBe("Choose one of the client profiles on offer.");
+    expect((await operator.operator.setProfile(store.tenantId, null)).profile.using).toBeNull();
+  });
+
   it("reports being signed out, and a server that cannot be reached", async () => {
     expect((await refusal(api.signIn("owner@example.test", "wrong password"))).code).toBe("not-allowed");
     await api.signOut();

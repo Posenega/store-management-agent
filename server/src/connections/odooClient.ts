@@ -6,7 +6,8 @@
 // only ever sent to the address the client's connection test passed on, and it
 // is never logged.
 
-import { parseStoreAddress, safeRequest, UnsafeAddressError, type SafeFetchOptions } from "./safeFetch";
+import { OdooBusyError, odooRequest } from "./odooRequest";
+import { parseStoreAddress, UnsafeAddressError, type SafeFetchOptions } from "./safeFetch";
 
 export interface OdooConnection {
   address: string;
@@ -22,7 +23,7 @@ export type OdooDomain = unknown[];
 
 export class OdooError extends Error {
   constructor(
-    readonly kind: "auth" | "access" | "refused" | "unreachable" | "unexpected",
+    readonly kind: "auth" | "access" | "refused" | "busy" | "unreachable" | "unexpected",
     message: string,
     /** True when the request may have reached Odoo and been carried out, even though no answer came back. */
     readonly maybeApplied = false,
@@ -67,10 +68,11 @@ export function createOdooClient(connection: OdooConnection, options: SafeFetchO
 
   async function post(path: string, headers: Record<string, string>, body: unknown): Promise<{ status: number; json: unknown }> {
     try {
-      const response = await safeRequest(new URL(`${base}${path}`), { method: "POST", headers: { "content-type": "application/json; charset=utf-8", "user-agent": USER_AGENT, ...headers }, body: JSON.stringify(body) }, guard);
+      const response = await odooRequest(new URL(`${base}${path}`), { method: "POST", headers: { "content-type": "application/json; charset=utf-8", "user-agent": USER_AGENT, ...headers }, body: JSON.stringify(body) }, guard);
       return { status: response.status, json: parse(response.body) };
     } catch (error) {
       if (error instanceof UnsafeAddressError) throw new OdooError("unreachable", error.message);
+      if (error instanceof OdooBusyError) throw new OdooError("busy", error.message);
       // No answer is not the same as not done: Odoo may have carried the request out.
       throw new OdooError("unreachable", error instanceof Error && error.name === "TimeoutError" ? "Odoo took too long to answer." : "Odoo could not be reached.", true);
     }

@@ -7,6 +7,7 @@ import { checkSkuPrefix } from "../../../shared/sku";
 import { seal } from "../crypto/secrets";
 import type { TenantRecord } from "../data/types";
 import { invalid, notAllowed, notFound } from "../errors";
+import { categoriesOf, describeProfile, findProfile, skuPrefixOf } from "../profiles";
 
 export const fileUrl = (assetId: string) => `/api/files/${assetId}`;
 
@@ -19,8 +20,8 @@ export const toStore = (ctx: Context, tenant: TenantRecord): Store => ({
   connections: { odoo: tenant.connections.odoo.state, woocommerce: tenant.connections.woocommerce.state },
   setupHelpRequested: tenant.setupHelp !== null,
   setupComplete: tenant.setupComplete,
-  categories: tenant.categories,
-  skuPrefix: tenant.skuPrefix ?? "",
+  categories: categoriesOf(tenant),
+  skuPrefix: skuPrefixOf(tenant),
 });
 
 export async function requireTenant(ctx: Context, tenantId: string): Promise<TenantRecord> {
@@ -155,6 +156,7 @@ export async function listStoreSummaries(ctx: Context): Promise<StoreSummary[]> 
         connections: { odoo: tenant.connections.odoo.state, woocommerce: tenant.connections.woocommerce.state },
         plan: await planUsage(ctx, tenant),
         ai: ctx.models.describe(tenant.ai?.provider),
+        profile: describeProfile(tenant.profileId),
         owner: {
           email: account?.email ?? invite?.email ?? null,
           joined: account !== undefined,
@@ -168,6 +170,13 @@ export async function listStoreSummaries(ctx: Context): Promise<StoreSummary[]> 
 /** The operator changes a store's plan. A lower cap never cuts a product that is under way: it only stops new ones. */
 export async function updatePlan(ctx: Context, tenantId: string, plan: { name: string; productsPerMonth: number }): Promise<StoreSummary> {
   if (!(await ctx.store.tenants.update(tenantId, { plan }))) throw notFound("This store could not be found.");
+  return (await listStoreSummaries(ctx)).find((store) => store.tenantId === tenantId)!;
+}
+
+/** The operator sets whose house rules a store's products follow. Null: the general rules. Pages already written stay as they are. */
+export async function setProfile(ctx: Context, tenantId: string, profileId: unknown): Promise<StoreSummary> {
+  if (profileId !== null && (typeof profileId !== "string" || !findProfile(profileId))) throw invalid("Choose one of the client profiles on offer.");
+  if (!(await ctx.store.tenants.update(tenantId, { profileId: profileId as string | null }))) throw notFound("This store could not be found.");
   return (await listStoreSummaries(ctx)).find((store) => store.tenantId === tenantId)!;
 }
 

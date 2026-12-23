@@ -2,6 +2,10 @@
 //
 //   npm run dev:full    The server keeps everything in memory, with sample
 //                       accounts and simulated connections. Needs no database.
+//   npm run dev:odoo    The same, but the sample store works with the test copy
+//                       of Odoo in server/.env (ODOO_TEST_*), and confirmed
+//                       products are REALLY created there. No other Odoo can be
+//                       connected. The website stays simulated.
 //   npm run dev:mongo   The server uses MongoDB and the settings in server/.env.
 //
 // Stop both with Ctrl+C.
@@ -9,14 +13,16 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const mode = process.argv[2] === "mongo" ? "mongo" : "memory";
+const mode = ["mongo", "odoo"].includes(process.argv[2]) ? process.argv[2] : "memory";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
-const serverEnv =
-  mode === "memory"
-    ? { DATA_STORE: "memory", DEMO_ACCOUNTS: "true", SIMULATE_CONNECTIONS: "true", STORAGE_DIR: "./.data/demo-files" }
-    : { DATA_STORE: "mongo" };
+const sample = { DATA_STORE: "memory", DEMO_ACCOUNTS: "true", STORAGE_DIR: "./.data/demo-files" };
+const serverEnv = {
+  memory: { ...sample, SIMULATE_CONNECTIONS: "true" },
+  odoo: { ...sample, SIMULATE_CONNECTIONS: "false", DEMO_TEST_ODOO: "true", ODOO_WRITES: "true" },
+  mongo: { DATA_STORE: "mongo" },
+}[mode];
 
 const children = [
   spawn(npm, ["--prefix", "server", "run", "dev"], { cwd: root, stdio: "inherit", env: { ...process.env, ...serverEnv } }),

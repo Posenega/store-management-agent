@@ -9,16 +9,18 @@
 // - It can be run twice without making two products.
 // It then looks for the draft the store's Odoo-to-website sync creates.
 
-import type { ProductIdentity, ProductOption, ProductVariant } from "../../../../shared/product-schema";
+import { MATCH_FIELD, MATCH_NEW, type ProductIdentity, type ProductOption, type ProductVariant } from "../../../../shared/product-schema";
 import { createOdooClient, OdooError, type OdooClient, type OdooConnection, type OdooValues } from "../../connections/odooClient";
 import type { SafeFetchOptions } from "../../connections/safeFetch";
 import { createWooClient, type WooClient, type WooConnection } from "../../connections/wooClient";
 import { open } from "../../crypto/secrets";
 import type { TenantRecord } from "../../data/types";
 import type { Logger } from "../../logger";
-import { AgentError, type Agents, type CatalogResult } from "../../pipeline/agents";
+import { AgentError, type Agents, type CatalogQuestion, type CatalogResult } from "../../pipeline/agents";
 import { extraKey, planPrices, type PricePlan } from "./prices";
-import { nextSku, skuStem, typeLetters, variantSku } from "../../../../shared/sku";
+import { missingVariants } from "./compareVariants";
+import { lettersForProduct, nextSku, skuStem, variantSku, type SkuLetters } from "../../../../shared/sku";
+import { findProfile, skuPrefixOf } from "../../profiles";
 
 /** Something about the client's Odoo that stops the product. `message` is written for the client. */
 export class CatalogProblem extends Error {
@@ -32,8 +34,18 @@ export class CatalogProblem extends Error {
   }
 }
 
+/** Odoo has products with a similar name, and only the client can say whether this is one of them. Nothing was written. */
+export class SimilarProducts extends Error {
+  constructor(readonly found: SimilarProduct[]) {
+    super(`Similar products in Odoo: ${found.map((item) => item.code || item.name).join(", ")}.`);
+    this.name = "SimilarProducts";
+  }
+}
+
 export interface CatalogInput {
   name: string;
+  /** What the client's file calls it, when that is not the name. */
+  nameInFile?: string;
   /** Empty when the client's file gave none. */
   sku: string;
   price: number | null;
@@ -42,6 +54,10 @@ export interface CatalogInput {
   variants: ProductVariant[];
   /** The store's own SKU prefix, such as "NFC". May be empty. */
   skuPrefix: string;
+  /** The letters the client uses for each kind of product, from their profile. Without them, or for a new kind, they are worked out by rule. */
+  letters?: SkuLetters[];
+  /** The client's answer, when they were asked which product in Odoo this is: its id there, or "new". */
+  match?: string | null;
   /** The generic name of the product ("weekly pill organizer"), for the letters of a new SKU. */
   kind: string;
 }
@@ -56,6 +72,8 @@ export interface CatalogOutcome {
   variants: { optionValues: Record<string, string>; sku: string; odooId: number }[];
   /** What was done, in plain sentences, for the record of the run. */
   notes: string[];
+  /** Something the client should look into, such as variants their Odoo does not have. */
+  warning?: string;
 }
 
 const WITH_ARCHIVED = ["active", "in", [true, false]];
@@ -103,6 +121,56 @@ async function findByName(odoo: OdooClient, name: string): Promise<Template[]> {
   const word = name.split(/[^\p{L}\p{N}]+/u).reduce((longest, part) => (part.length > longest.length ? part : longest), "");
   const rows = await odoo.searchRead("product.template", [["name", "ilike", literal(word)], WITH_ARCHIVED], TEMPLATE_FIELDS, { limit: 200 });
   return rows.map(toTemplate).filter((template) => plainName(template.name) === wanted);
+}
+
+export interface SimilarProduct {
+  id: number;
+  name: string;
+  code: string;
+  listPrice: number;
+  active: boolean;
+}
+
+/** The most products a client is asked to choose from. */
+const MAX_SIMILAR = 6;
+const SMALL_WORDS = new Set(["a", "an", "and", "for", "in", "of", "on", "or", "the", "to", "with"]);
+/** The words of a name that tell products apart, without small words and plural endings. */
+const tellingWords = (name: string): Set<string> => new Set(sameWord(name).split(" ").filter((word) => word && !SMALL_WORDS.has(word)).map((word) => (word.length > 3 ? word.replace(/s$/, "") : word)));
+/** Words written like a model name: PILLSYNC, TruSleep. A name all in capitals tells nothing. */
+const modelWords = (name: string): Set<string> => (name === name.toUpperCase() && /\s/.test(name.trim()) ? new Set() : tellingWords((name.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length >= 4 && /\p{L}\p{Ll}*\p{Lu}/u.test(word)).join(" ")));
+
+/**
+ * How alike two product names are, from 0 to 1. Two names are alike when they
+ * share a model name, when one holds every word of the other, or when most of
+ * their words are the same.
+ */
+export function likeness(name: string, inOdoo: string): number {
+  const ours = tellingWords(name);
+  const theirs = tellingWords(inOdoo);
+  if (ours.size === 0 || theirs.size === 0) return 0;
+  const shared = [...ours].filter((word) => theirs.has(word));
+  const overlap = (2 * shared.length) / (ours.size + theirs.size);
+  const models = new Set([...modelWords(name), ...modelWords(inOdoo)]);
+  if (shared.some((word) => models.has(word))) return 1 + overlap;
+  return shared.length === Math.min(ours.size, theirs.size) || overlap >= 0.6 ? overlap : 0;
+}
+
+/** The products in Odoo that may be this one under another name, the most alike first. */
+async function findSimilar(odoo: OdooClient, names: string[]): Promise<SimilarProduct[]> {
+  const words = [...new Set(names.flatMap((name) => (name.match(/[\p{L}\p{N}]+/gu) ?? []).map((word) => word.toLowerCase())))]
+    .filter((word) => word.length >= 3 && !SMALL_WORDS.has(word))
+    // "Pillows" is to find "pillow" too.
+    .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word));
+  if (words.length === 0) return [];
+  // Any of the words: Odoo writes "or" in front of the conditions it joins.
+  const domain = [...words.slice(1).map(() => "|"), ...words.map((word) => ["name", "ilike", literal(word)]), WITH_ARCHIVED];
+  const rows = (await odoo.searchRead("product.template", domain, TEMPLATE_FIELDS, { limit: 500 })).map(toTemplate);
+  return rows
+    .map((template) => ({ template, score: Math.max(...names.map((name) => likeness(name, template.name))) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.template.id - b.template.id)
+    .slice(0, MAX_SIMILAR)
+    .map(({ template: { id, name, code, listPrice, active } }) => ({ id, name, code, listPrice, active }));
 }
 
 /** How this Odoo marks a product as goods kept in stock. The field for it changed between versions. */
@@ -201,6 +269,22 @@ async function finishVariants(odoo: OdooClient, templateId: number, input: Catal
   return done;
 }
 
+/** The most missing variants named one by one. */
+const MAX_NAMED = 30;
+
+/** Says which variants of the file a product already in Odoo does not have. Null when it has them all. Only reads. */
+async function missingInOdoo(odoo: OdooClient, template: Template, input: CatalogInput): Promise<string | null> {
+  const rows = await odoo.read("product.product", template.variantIds, ["default_code", "product_template_attribute_value_ids"]);
+  const links = await odoo.read("product.template.attribute.value", [...new Set(rows.flatMap((row) => idsOf(row.product_template_attribute_value_ids)))], ["name"]);
+  const nameOf = new Map(links.map((link) => [idOf(link.id), text(link.name)]));
+  const theirs = rows.map((row) => ({ sku: text(row.default_code), values: idsOf(row.product_template_attribute_value_ids).map((id) => nameOf.get(id) ?? "").filter(Boolean) }));
+  const missing = missingVariants(input.variants.map((variant) => ({ sku: variant.sku, values: input.options.map((option) => variant.optionValues[option.name] ?? "").filter(Boolean) })), theirs);
+  if (missing.length === 0) return null;
+  const named = missing.slice(0, MAX_NAMED).map((variant) => variant.values.join(" / ") || variant.sku);
+  const more = missing.length - named.length;
+  return `Your file has ${input.variants.length} variants. We did not find ${missing.length} of them on this product in Odoo: ${named.join(", ")}${more > 0 ? `, and ${more} more` : ""}. We did not add them. If you sell them, add them to the product in Odoo.`;
+}
+
 /** Puts one product into Odoo, or finds it there. Everything the Catalog agent decides is in here. */
 export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Promise<CatalogOutcome> {
   const notes: string[] = [];
@@ -209,9 +293,10 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
     const taken = new Set<string>(input.variants.map((variant) => variant.sku).filter(Boolean));
     return input.variants.map((variant) => variant.sku || variantSku(parent, variant.optionValues, taken));
   };
-  const existing = (template: Template, how: string): CatalogOutcome => {
+  const existing = async (template: Template, how: string): Promise<CatalogOutcome> => {
     if (!template.active) throw new CatalogProblem(`This product is in your Odoo${template.code ? ` as ${template.code}` : ""}, but it is archived there. Restore it in Odoo and try again, or contact us.`);
-    return { odooId: template.id, sku: template.code || input.sku, price: template.listPrice, existed: true, variants: [], notes: [`${how} Nothing was changed in Odoo: its name, price and stock there stand.`] };
+    const warning = variable ? await missingInOdoo(odoo, template, input) : null;
+    return { odooId: template.id, sku: template.code || input.sku, price: template.listPrice, existed: true, variants: [], notes: [`${how} Nothing was changed in Odoo: its name, price and stock there stand.`], ...(warning ? { warning } : {}) };
   };
 
   // 1. By SKU.
@@ -226,7 +311,8 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
 
   // 2. By name: to adopt the SKU Odoo already has, or to finish what an earlier try started.
   if (!unfinished) {
-    const named = await findByName(odoo, input.name);
+    let named = await findByName(odoo, input.name);
+    if (named.length === 0 && input.nameInFile) named = await findByName(odoo, input.nameInFile);
     const coded = named.filter((template) => template.code);
     const bare = named.filter((template) => !template.code);
     if (!input.sku && coded.length === 1) return existing(coded[0], `Your file gave no SKU. A product with this name was already in Odoo as ${coded[0].code}, so that SKU is used.`);
@@ -238,10 +324,24 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
     }
   }
 
-  // 3. A SKU of the store's own, when the file gave none.
+  // 3. A similar name, when nothing says for sure which product this is. The client is asked before anything is written.
+  if (!input.sku && !unfinished && input.match !== MATCH_NEW) {
+    const [chosen] = input.match ? await templatesById(odoo, [Number(input.match)]) : [];
+    if (chosen) {
+      if (chosen.code || !chosen.active) return existing(chosen, `You told us this product is already in Odoo as ${chosen.code ? `${chosen.code}, "${chosen.name}"` : `"${chosen.name}"`}.`);
+      if (variable) throw new CatalogProblem(`"${chosen.name}" has no SKU in your Odoo. Give it one there, then try again.`);
+      unfinished = chosen;
+    } else {
+      // Never asked, or the product they chose has since been deleted from Odoo.
+      const similar = await findSimilar(odoo, [input.name, input.nameInFile ?? ""].filter(Boolean));
+      if (similar.length > 0) throw new SimilarProducts(similar);
+    }
+  }
+
+  // 4. A SKU of the store's own, when the file gave none.
   let sku = input.sku;
   if (!sku) {
-    const stem = skuStem(input.skuPrefix, typeLetters(input.kind || input.name));
+    const stem = skuStem(input.skuPrefix, lettersForProduct(input.letters ?? [], input.kind, input.name));
     const inUse = [
       ...(await odoo.searchRead("product.product", [["default_code", "=like", `${literal(stem)}-%`], WITH_ARCHIVED], ["default_code"], { limit: 2000 })),
       ...(await odoo.searchRead("product.template", [["default_code", "=like", `${literal(stem)}-%`], WITH_ARCHIVED], ["default_code"], { limit: 2000 })),
@@ -250,12 +350,12 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
     notes.push(`Your file gave no SKU, so the product was given ${sku}.`);
   }
 
-  // 4. A simple product: one record, made in one step.
+  // 5. A simple product: one record, made in one step.
   if (!variable) {
     const price = input.price ?? 0;
     if (unfinished) {
       await odoo.write("product.template", [unfinished.id], { default_code: sku });
-      notes.unshift(`A product with this name was in Odoo without a SKU. It was given ${sku}; nothing else about it was changed.`);
+      notes.unshift(`"${unfinished.name}" was in Odoo without a SKU. It was given ${sku}; nothing else about it was changed.`);
       return { odooId: unfinished.id, sku, price: unfinished.listPrice, existed: true, variants: [], notes };
     }
     const odooId = await odoo.create("product.template", { name: input.name, default_code: sku, list_price: price, sale_ok: true, ...(await goodsValues(odoo)) });
@@ -265,7 +365,7 @@ export async function catalogProduct(odoo: OdooClient, input: CatalogInput): Pro
     return { odooId, sku, price: made.listPrice, existed: false, variants: [], notes };
   }
 
-  // 5. A product with variants.
+  // 6. A product with variants.
   const plan = planPrices(input.price, input.options, input.variants);
   if (!plan) {
     throw new CatalogProblem("Odoo cannot hold this product's variant prices as they are: each option value needs one fixed price difference. Contact us and we will help.", "Variant prices are not a base price plus one extra per option value.");
@@ -320,6 +420,22 @@ function draftNote(check: DraftCheck, waitedMs: number): string {
   }
 }
 
+/** The question for the client, with each similar product as an answer. */
+function askWhich(name: string, found: SimilarProduct[]): CatalogQuestion {
+  const detail = (item: SimilarProduct) => [item.code || "No SKU yet, so we would give it one", item.listPrice > 0 ? `$${item.listPrice.toFixed(2)}` : "No price", ...(item.active ? [] : ["Archived"])].join(" · ");
+  return {
+    ask: {
+      field: MATCH_FIELD,
+      question: `Is "${name}" one of these products in your Odoo?`,
+      choices: [
+        ...found.map((item) => ({ value: String(item.id), label: item.name, detail: detail(item) })),
+        { value: MATCH_NEW, label: "No, it is a new product", detail: "We add it to Odoo with a SKU of its own." },
+      ],
+    },
+    note: `Your Odoo has ${found.length === 1 ? "a product" : `${found.length} products`} with a similar name, so we asked you before adding anything.`,
+  };
+}
+
 function secrets<T>(store: TenantRecord, system: "odoo" | "woocommerce", key: Buffer): (T & { address: string }) | null {
   const connection = store.connections[system];
   if (connection.state !== "connected" || !connection.secret || !connection.address) return null;
@@ -340,7 +456,7 @@ const NOT_CONNECTED = "Odoo is not connected. Connect it in Settings, then try a
 
 export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  return async ({ job, store }, _meter, signal): Promise<CatalogResult> => {
+  return async ({ job, store }, _meter, signal): Promise<CatalogResult | CatalogQuestion> => {
     let odooKeys: (Omit<OdooConnection, "address" | "api"> & { address: string }) | null;
     let wooKeys: WooConnection | null;
     try {
@@ -357,15 +473,19 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
     try {
       outcome = await catalogProduct(createOdooClient({ ...odooKeys, api }, deps.fetchOptions), {
         name: job.identity.name,
+        nameInFile: job.identity.nameInFile,
         sku: job.identity.sku.trim(),
         price: job.identity.price,
         productType: job.identity.productType,
         options: job.identity.options,
         variants: job.identity.variants,
-        skuPrefix: store.skuPrefix ?? "",
+        skuPrefix: skuPrefixOf(store),
+        letters: findProfile(store.profileId)?.sku.letters,
+        match: job.questionsForClient.filter((question) => question.field === MATCH_FIELD).at(-1)?.answer,
         kind: job.page?.seo.focusKeywords[0] ?? "",
       });
     } catch (error) {
+      if (error instanceof SimilarProducts) return askWhich(job.identity.name, error.found);
       if (error instanceof CatalogProblem) {
         deps.logger.warn({ jobId: job.jobId, detail: error.detail || error.message }, "The Catalog agent stopped on something in the client's Odoo.");
         throw new AgentError(error.message, { permanent: true });
@@ -379,6 +499,8 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
           throw new AgentError("The Odoo user we connect with may not create products. Give that user access to Inventory or Sales products, then try again.", { permanent: true });
         case "refused":
           throw new AgentError("Odoo did not accept this product. Contact us and we will look into it.", { permanent: true });
+        case "busy":
+          throw new AgentError("Your Odoo is busy just now.");
         default:
           throw new AgentError("We could not reach your Odoo just now.");
       }
@@ -391,6 +513,6 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
       outcome.notes.push(draftNote(check, waitMs));
     }
     deps.logger.info({ jobId: job.jobId, odooId: outcome.odooId, existed: outcome.existed }, "The Catalog agent finished.");
-    return { odooId: outcome.odooId, sku: outcome.sku, price: outcome.price, existed: outcome.existed, variants: outcome.variants, note: outcome.notes.filter(Boolean).join(" ") };
+    return { odooId: outcome.odooId, sku: outcome.sku, price: outcome.price, existed: outcome.existed, variants: outcome.variants, note: outcome.notes.filter(Boolean).join(" "), warning: outcome.warning };
   };
 }

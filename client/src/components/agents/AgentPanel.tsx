@@ -62,10 +62,10 @@ function headlineFor(progress: Progress, working: AgentName[]): string {
 }
 
 function youFor(progress: Progress): YouNode {
+  if (progress.status === "needs-answer") return { state: "waiting", note: "Your turn: one question" };
   if (progress.imagesConfirmed) return { state: "done", note: "Both confirmed" };
   if (progress.status === "awaiting-image-confirmation") return { state: "waiting", note: "Your turn: the images" };
   if (progress.status === "awaiting-page-confirmation") return { state: "waiting", note: "Your turn: the page" };
-  if (progress.status === "needs-answer") return { state: "waiting", note: "Your turn: one question" };
   return { state: "idle", note: progress.pageConfirmed ? "Page confirmed" : "Not yet" };
 }
 

@@ -127,12 +127,14 @@ function failedStage(during: JobStatus | undefined): Stage {
   return "read";
 }
 
-function stageOf(status: JobStatus, active: AgentName[], failedDuring: JobStatus | undefined): Stage {
+function stageOf(status: JobStatus, active: AgentName[], failedDuring: JobStatus | undefined, lastDuring: JobStatus | undefined): Stage {
   switch (status) {
     case "uploaded":
     case "extracting":
-    case "needs-answer":
       return "read";
+    case "needs-answer":
+      // Asked by the agent that worked last: at the start, or at publishing.
+      return lastDuring === "publishing" ? "publish" : "read";
     case "creating":
       return active.includes("image") && !active.includes("content") ? "images" : "write";
     case "qa":
@@ -188,7 +190,7 @@ export function deriveLive(input: LiveInput, now: Date = new Date()): LiveState 
 
     return {
       ...job,
-      stage: stageOf(job.status, activeAgents, lastFailed?.during),
+      stage: stageOf(job.status, activeAgents, lastFailed?.during, mine[0]?.during),
       tone: toneOf(job.status),
       activeAgents,
       since: running[0]?.startedAt ?? job.updatedAt,

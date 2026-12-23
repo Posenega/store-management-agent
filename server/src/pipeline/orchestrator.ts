@@ -110,8 +110,9 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
     });
     try {
       const result = await Promise.race([call(meter, limit.signal), timedOut]);
-      const note = (result as { note?: unknown } | null)?.note;
-      await store.runs.finish(run.runId, { status: "succeeded", finishedAt: iso(), error: null, ...(typeof note === "string" && note ? { note: note.slice(0, 2000) } : {}) });
+      const { note, warning } = (result ?? {}) as { note?: unknown; warning?: unknown };
+      const kept = (name: "note" | "warning", value: unknown) => (typeof value === "string" && value ? { [name]: value.slice(0, 2000) } : {});
+      await store.runs.finish(run.runId, { status: "succeeded", finishedAt: iso(), error: null, ...kept("note", note), ...kept("warning", warning) });
       return result;
     } catch (error) {
       // Only a message written for the client is kept. Anything else is logged and replaced.
@@ -194,8 +195,14 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         const pageRedo = job.pendingRedo?.target === "page" ? job.pendingRedo : null;
         if (!job.page || pageRedo) {
           const productFile = job.productFileAssetId ? await store.assets.get(job.productFileAssetId) : null;
-          const { page, questions } = await runAgent(job, "content", (meter, signal) => agents.content({ job, store: tenant, note: pageRedo?.note ?? null, productFile }, meter, signal));
+          const { page, name, questions } = await runAgent(job, "content", (meter, signal) => agents.content({ job, store: tenant, note: pageRedo?.note ?? null, productFile }, meter, signal));
           job.page = page;
+          // The title is copy too. One the client typed stands, until they ask for a change.
+          const typed = job.questionsForClient.some((question) => question.field === "identity.name" && question.answer !== null);
+          if (name && name !== job.identity.name && (pageRedo || !typed)) {
+            job.identity.nameInFile ??= job.identity.name;
+            job.identity.name = name;
+          }
           // The page was written with every answer given so far.
           for (const question of job.questionsForClient) {
             if (question.answer !== null) question.onPage = true;
@@ -255,6 +262,11 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         // Odoo first: the store's draft is created from the Odoo product. Each id is saved as soon as it exists.
         if (job.odooId === null) {
           const made = await runAgent(job, "catalog", (meter, signal) => agents.catalog({ job, store: tenant }, meter, signal));
+          if ("ask" in made) {
+            job.questionsForClient.push({ id: `q-${job.questionsForClient.length + 1}`, ...made.ask, answer: null, blocking: true });
+            move(job, "needs-answer");
+            return save(job);
+          }
           job.odooId = made.odooId;
           // Odoo owns the SKU and the price from here on, so the job shows what Odoo holds.
           if (made.sku) job.identity.sku = made.sku;

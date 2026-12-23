@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { Block, PageSpec, PanelItem } from "../../../../shared/product-schema";
 import { slugify } from "../../../../shared/sample-content";
 import type { JsonSchema } from "../../models/types";
+import type { ClientProfile } from "../../profiles";
 
 export const BLOCK_TYPES = ["h2", "lead", "h3", "p", "cards", "panels", "checks", "steps", "note", "warn", "spec", "box", "faq", "foot"] as const;
 type BlockType = (typeof BLOCK_TYPES)[number];
@@ -22,9 +23,6 @@ export const ICONS = [
   "wide-base", "wheel", "brake", "rotate", "swap", "star", "layers", "contour", "lumbar", "seat", "side-rest", "wings", "ring", "person", "arrow-to-bar", "butterfly",
   "moon", "wind", "drop", "sparkle", "ruler", "heart", "users", "home", "clock", "battery", "thermometer", "gauge", "check-circle",
 ] as const;
-
-/** The parts of a page that can be taken from the client's own wording. */
-export const REUSABLE_PARTS = ["tagline", "short description", "short description bullets", "description", "features", "care and safety"] as const;
 
 const object = (properties: Record<string, JsonSchema>, description?: string): JsonSchema => ({
   type: "object",
@@ -37,6 +35,7 @@ const text = (description: string): JsonSchema => ({ type: "string", description
 const list = (items: JsonSchema, description: string): JsonSchema => ({ type: "array", description, items });
 
 export const CONTENT_SCHEMA: JsonSchema = object({
+  productName: text("The product's title in the shop, as the instructions say."),
   slug: text("The page's address: lower case, words joined by hyphens, containing the main keyword, no filler words."),
   category: text("One of the store's categories, exactly as listed. Empty if none fits."),
   tags: list({ type: "string" }, "Four or five lower-case phrases people search for: the product type, one or two other names for it, the wider group."),
@@ -69,11 +68,11 @@ export const CONTENT_SCHEMA: JsonSchema = object({
   seoTitle: text("The title for search results, 60 characters or fewer: the product's name, shortened if needed, then ' | ' and the store's name."),
   seoDescription: text("The description for search results, 150 to 160 characters: what it is and two or three concrete facts."),
   keywords: list({ type: "string" }, "Exactly three lower-case search phrases, the main one first: the generic name a buyer would type, then two close alternatives."),
-  reused: list({ type: "string", enum: [...REUSABLE_PARTS] }, "The parts you took from the client's own wording in the document. Empty if none."),
 });
 
 const str = z.string();
 const answerShape = z.object({
+  productName: str,
   slug: str,
   category: str,
   tags: z.array(str),
@@ -86,7 +85,6 @@ const answerShape = z.object({
   seoTitle: str,
   seoDescription: str,
   keywords: z.array(str),
-  reused: z.array(str),
 });
 export type ContentAnswer = z.infer<typeof answerShape>;
 
@@ -143,7 +141,8 @@ const MAX_ITEMS = 24;
 function toBlock(entry: ContentAnswer["blocks"][number]): Block | null {
   const type = entry.type as BlockType;
   const items = entry.items.slice(0, MAX_ITEMS);
-  const lines = items.map((item) => inline(item.text)).filter(Boolean);
+  // A line belongs in the item's text, but models also put it in the title, or its opening words there.
+  const lines = items.map((item) => inline([item.title, item.text].map((part) => part.trim()).filter(Boolean).join(": "))).filter(Boolean);
   switch (type) {
     case "h2":
     case "h3":
@@ -195,6 +194,43 @@ export interface PageContext {
   storeName: string;
   /** The store's categories. Empty when the store has none on record. */
   categories: string[];
+  /** The store's client profile, if it has one. */
+  profile?: ClientProfile | null;
+}
+
+/** The longest search title and description a page may have. */
+export const SEARCH_LIMITS = { title: 65, description: 160 } as const;
+
+/** Cuts a search description to size: after its last whole sentence when that keeps most of it, or else at a word. */
+function fitSentences(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const end = value.slice(0, max).lastIndexOf(". ");
+  return end > max * 0.6 ? value.slice(0, end + 1) : fit(value, max);
+}
+
+/**
+ * The parts of a client's house rules that must hold on every page whatever
+ * the model wrote: how the search title and description end, the tab titles,
+ * and the brand as the first row of the specification table.
+ */
+function applyProfile(page: PageSpec, profile: ClientProfile): void {
+  const { titleEnding, descriptionEnding } = profile.search;
+  // The model is told to leave the endings out. One it wrote anyway, or another store name after a "|", is replaced.
+  const title = page.seo.title.replace(/\s*\|[^|]*$/, "").trim();
+  if (title) page.seo.title = `${fit(title, SEARCH_LIMITS.title - titleEnding.length)}${titleEnding}`;
+  const at = page.seo.description.toLowerCase().lastIndexOf(descriptionEnding.toLowerCase());
+  const body = (at < 0 ? page.seo.description : page.seo.description.slice(0, at)).trim();
+  if (body) {
+    // Room for a full stop, a space and the ending.
+    const sentence = fitSentences(body, SEARCH_LIMITS.description - descriptionEnding.length - 2);
+    page.seo.description = `${sentence}${/[.!?]$/.test(sentence) ? "" : "."} ${descriptionEnding}`;
+  }
+
+  const [first, second] = page.tabs;
+  first.title = profile.page.firstTab;
+  second.title = (profile.page.secondTabs.find((tab) => tab.title.toLowerCase() === second.title.toLowerCase()) ?? profile.page.secondTabs[0]).title;
+  const table = first.blocks.find((block) => block.type === "spec");
+  if (table) table.rows = [["Brand", profile.brand], ...table.rows.filter(([label]) => label.trim().toLowerCase() !== "brand")];
 }
 
 /** Why an answer cannot be used as a page, or null when it can. */
@@ -206,7 +242,7 @@ export function unusable(page: PageSpec): string | null {
   return null;
 }
 
-export function toPage(answer: ContentAnswer, context: PageContext): { page: PageSpec; reused: string[] } {
+export function toPage(answer: ContentAnswer, context: PageContext): { page: PageSpec; name: string } {
   const sections: Record<"description" | "tab1" | "tab2", Block[]> = { description: [], tab1: [], tab2: [] };
   for (const entry of answer.blocks.slice(0, MAX_BLOCKS * 3)) {
     const section = sections[entry.section as keyof typeof sections];
@@ -248,13 +284,36 @@ export function toPage(answer: ContentAnswer, context: PageContext): { page: Pag
       { title: plain(answer.tab2Title, 40) || "Care & Safety", blocks: sections.tab2 },
     ],
     seo: {
-      title: fit(plain(answer.seoTitle, 200), 65),
-      description: fit(plain(answer.seoDescription, 400), 160),
+      // With a profile the ending still has to fit, so the cut is made there.
+      title: context.profile ? plain(answer.seoTitle, 200) : fit(plain(answer.seoTitle, 200), SEARCH_LIMITS.title),
+      description: context.profile ? plain(answer.seoDescription, 400) : fit(plain(answer.seoDescription, 400), SEARCH_LIMITS.description),
       focusKeywords: [keywords[0], keywords[1], keywords[2]],
     },
   };
-  const allowed = new Set<string>(REUSABLE_PARTS);
-  return { page, reused: [...new Set(answer.reused.filter((part) => allowed.has(part)))] };
+  if (context.profile) applyProfile(page, context.profile);
+  return { page, name: plain(answer.productName, 200).replace(/\.$/, "") || context.productName };
+}
+
+/**
+ * The copy on a page that has to be the agent's own writing. Left out is what
+ * must stay close to the client's document: the specifications, what is in the
+ * box, the care and safety tab and the "Good to know" note. The closing line
+ * is a house phrase, and the search title is the product's name.
+ */
+export function pageCopy(page: PageSpec): string[] {
+  const written = page.description.filter((block) => block.type !== "note" && block.type !== "foot");
+  const bare = { ...page, description: written, tabs: [{ title: "", blocks: [] }, { title: "", blocks: [] }], seo: { ...page.seo, title: "" } } as PageSpec;
+  return pageText(bare);
+}
+
+/** The headings that introduce nothing: the next block is another heading, a note or the closing line, or there is none. */
+export function emptyHeadings(page: PageSpec): string[] {
+  return [page.description, page.tabs[0].blocks, page.tabs[1].blocks].flatMap((blocks) =>
+    blocks.flatMap((block, at) => {
+      const next = blocks[at + 1]?.type;
+      return block.type === "h3" && (!next || next === "h2" || next === "h3" || next === "note" || next === "foot") ? [block.text] : [];
+    }),
+  );
 }
 
 /** Every piece of text on a page, for checks that read the whole page. */

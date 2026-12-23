@@ -1,8 +1,8 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api } from "../api";
-import { TextField } from "../components/form/Field";
 import { AgentPanel, type Progress } from "../components/agents/AgentPanel";
+import { BlockingQuestion } from "../components/product/BlockingQuestion";
 import { ImageConfirmation } from "../components/product/ImageConfirmation";
 import { JobSteps } from "../components/product/JobSteps";
 import { PageConfirmation } from "../components/product/PageConfirmation";
@@ -12,12 +12,16 @@ import { StatusBadge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorState, LoadingState } from "../components/ui/States";
+import { OdooResult } from "../components/product/OdooResult";
+import { PublishedAlert } from "../components/product/PublishedAlert";
+import { useApiInfo } from "../hooks/useApiInfo";
 import { useActivity } from "../hooks/useActivity";
 import { useAsync } from "../hooks/useAsync";
 import { useJob } from "../hooks/useJob";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { formatPrice } from "../lib/format";
 import { STATUS_META } from "../lib/status";
+import type { AgentRun } from "../types/domain";
 import type { Job } from "../types/product-schema";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.");
@@ -81,45 +85,9 @@ export function ProductPage() {
         {job.status === "awaiting-page-confirmation" && job.page && <PageConfirmation job={job} categories={categories} onJob={setJob} />}
         {job.status === "awaiting-image-confirmation" && <ImageConfirmation job={job} onJob={setJob} />}
         {job.status === "failed" && <Failed job={job} onJob={setJob} />}
-        {job.status === "live" && <Live job={job} odooNote={runs.find((run) => run.agent === "catalog" && run.status === "succeeded" && run.note)?.note ?? null} />}
+        {job.status === "live" && <Live job={job} odooRun={runs.find((run) => run.agent === "catalog" && run.status === "succeeded" && run.note) ?? null} />}
       </div>
     </>
-  );
-}
-
-function BlockingQuestion({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
-  const question = job.questionsForClient.find((item) => item.blocking && item.answer === null);
-  const [answer, setAnswer] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  if (!question) return null;
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!answer.trim()) return setError("Enter an answer first.");
-    setBusy(true);
-    try {
-      onJob(await api.answerQuestion(job.jobId, question.id, answer));
-    } catch (failure) {
-      setError(messageOf(failure));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card className="p-5 sm:p-6">
-      <form className="flex max-w-xl flex-col gap-4" onSubmit={submit} noValidate>
-        <div>
-          <h2 className="text-lg font-semibold">We need one thing from you</h2>
-          <p className="text-muted">We stopped here because we never guess a detail your file does not give.</p>
-        </div>
-        <TextField label={question.question} error={error} value={answer} onChange={(e) => (setAnswer(e.target.value), setError(null))} />
-        <Button type="submit" className="self-start" disabled={busy}>
-          {busy ? "Saving" : "Save and continue"}
-        </Button>
-      </form>
-    </Card>
   );
 }
 
@@ -156,19 +124,12 @@ function Failed({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
   );
 }
 
-function Live({ job, odooNote }: { job: Job; odooNote: string | null }) {
+function Live({ job, odooRun }: { job: Job; odooRun: AgentRun | null }) {
   const images = [...job.images].sort((a, b) => a.position - b.position);
   return (
     <>
-      <Alert tone="success" title="This product is live on your website">
-        It was added to Odoo and published in your shop.
-      </Alert>
-      {odooNote && (
-        <Card className="p-5">
-          <h2 className="font-semibold">In Odoo</h2>
-          <p className="mt-1 text-sm text-muted">{odooNote}</p>
-        </Card>
-      )}
+      <PublishedAlert info={useApiInfo()} odooNote={odooRun?.note ?? null} />
+      {odooRun && <OdooResult run={odooRun} />}
       {images.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {images.map((image) => (

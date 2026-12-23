@@ -89,6 +89,7 @@ const block = (section: string, type: string, text = "", items: ReturnType<typeo
 /** A complete page from a model, as the Content agent asks for it. Pass only what differs. */
 export function pageAnswer(changes: Record<string, unknown> = {}): Record<string, unknown> {
   return {
+    productName: "Bath Step, Non-Slip",
     slug: "bath-step-non-slip",
     category: "Bathroom Safety",
     tags: ["bath step", "Bathroom Safety", "bath step"],
@@ -111,7 +112,6 @@ export function pageAnswer(changes: Record<string, unknown> = {}): Record<string
     seoTitle: "Bath Step, Non-Slip | Test Store",
     seoDescription: "A non-slip bath step with a textured surface that makes it easier to get into a bath. Supports up to 190 kg.",
     keywords: ["bath step", "bath stool"],
-    reused: [],
     ...changes,
   };
 }
