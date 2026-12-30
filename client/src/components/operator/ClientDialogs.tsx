@@ -235,12 +235,14 @@ export function NewLinkDialog({ store, onClose, onChanged }: Omit<DialogProps, "
   );
 }
 
-/** Changes a store's plan name and monthly cap, and, where there is a choice, its AI model. */
-export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps, "open"> & { store: StoreSummary | null }) {
+/** Changes what the operator sets for a store: its plan and monthly cap, whose house rules it follows and, where there is a choice, its AI model. */
+export function StoreSettingsDialog({ store, onClose, onChanged }: Omit<DialogProps, "open"> & { store: StoreSummary | null }) {
   const [planName, setPlanName] = useState("");
   const [cap, setCap] = useState("");
   // The empty value stands for "no pick": the store uses the default.
   const [model, setModel] = useState<AiProviderId | "">("");
+  // The empty value stands for the general rules.
+  const [profile, setProfile] = useState("");
   const [errors, setErrors] = useState<{ planName?: string; cap?: string }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -253,6 +255,7 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
     setPlanName(store.plan.planName);
     setCap(String(store.plan.productsPerMonth));
     setModel(store.ai.choice ?? "");
+    setProfile(store.profile.using ?? "");
     setErrors({});
     setFailure(null);
     // Only when a store is picked: the list refreshes every few seconds and must not reset what is being typed.
@@ -273,10 +276,11 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
     try {
       await api.operator.updatePlan(shown.tenantId, { planName: planName.trim(), productsPerMonth });
       if ((model || null) !== shown.ai.choice) await api.operator.setAiProvider(shown.tenantId, model || null);
+      if ((profile || null) !== shown.profile.using) await api.operator.setProfile(shown.tenantId, profile || null);
       onChanged();
       onClose();
     } catch (problem) {
-      setFailure(message(problem, "The plan could not be saved. Try again."));
+      setFailure(message(problem, "These settings could not be saved. Try again."));
     } finally {
       setBusy(false);
     }
@@ -288,7 +292,7 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
   return (
     <Modal
       open={store !== null}
-      title={`${shown && shown.ai.options.length > 0 ? "Plan and AI model" : "Change plan"}${shown ? `: ${shown.name}` : ""}`}
+      title={`Store settings${shown ? `: ${shown.name}` : ""}`}
       onClose={onClose}
       footer={
         <>
@@ -306,6 +310,21 @@ export function ChangePlanDialog({ store, onClose, onChanged }: Omit<DialogProps
           <TextField label="Plan name" value={planName} maxLength={60} error={errors.planName} onChange={(event) => setPlanName(event.target.value)} />
           <TextField label="Products per month" inputMode="numeric" value={cap} error={errors.cap} onChange={(event) => setCap(event.target.value)} />
         </div>
+        {shown && (
+          <SelectField
+            label="House rules"
+            hint="The voice, page layout, SKU letters and search endings the agents follow for this store. Pages already written stay as they are."
+            value={profile}
+            onChange={(event) => setProfile(event.target.value)}
+          >
+            <option value="">General rules</option>
+            {shown.profile.options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </SelectField>
+        )}
         {shown && shown.ai.options.length > 0 && (
           <SelectField
             label="AI model"

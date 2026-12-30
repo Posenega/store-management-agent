@@ -17,7 +17,7 @@ const providers = ctx.models.all();
 if (providers.length === 0) ctx.logger.warn("No AI model key is set, so every agent is simulated. See server/.env.example to switch one on.");
 else ctx.logger.info(`Reading product files is real. Models: ${providers.map((provider) => `${provider.label} (${provider.model})`).join(", ")}. Default: ${ctx.models.describe(null).using?.label}. The other agents are simulated.`);
 if (config.dataStore === "memory") ctx.logger.warn("DATA_STORE is memory. Everything is forgotten when the server stops.");
-ctx.logger.info("The agents are simulated. No model, image tool, Odoo or website is contacted by a job.");
+ctx.logger.info(`${config.odooWrites ? "Confirmed products are created in Odoo." : "No Odoo is contacted by a job."} Images, the quality check and the website are simulated.`);
 
 if (config.demoAccounts) {
   await seedDemo(ctx);

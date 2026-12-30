@@ -3,11 +3,12 @@
 // or website. What they produce is labelled sample text and sample pictures,
 // and their "costs" are invented figures under providers named "Simulated".
 
-import { nextSku, skuStem, typeLetters } from "../../../shared/sku";
+import { lettersForProduct, nextSku, skuStem } from "../../../shared/sku";
 import { createHash } from "node:crypto";
 import { buildSamplePage, GENERATED_KINDS, placeholderSvg, slugify } from "../../../shared/sample-content";
 import type { Job } from "../../../shared/product-schema";
 import type { JobRecord } from "../data/types";
+import { categoriesOf, findProfile, skuPrefixOf } from "../profiles";
 import type { Agents, Charge, ImageOutput } from "./agents";
 
 const MODEL = "Simulated model";
@@ -57,7 +58,7 @@ export function createSimulatedAgents(stepMs: number): Agents {
     async content({ job, store }, meter) {
       await pause(stepMs / 2);
       await meter(model(PRICE.content));
-      const category = job.page?.category || store.categories[1] || store.categories[0] || "Uncategorised";
+      const category = job.page?.category || categoriesOf(store)[1] || categoriesOf(store)[0] || "Uncategorised";
       return { page: buildSamplePage(asJob(job), job.redoCounts.page, category) };
     },
 
@@ -103,7 +104,8 @@ export function createSimulatedAgents(stepMs: number): Agents {
     async catalog({ job, store }) {
       await pause(stepMs / 2);
       // A product with no SKU gets one in the store's pattern, as the real agent would give it.
-      const sku = job.identity.sku || nextSku(skuStem(store.skuPrefix ?? "", typeLetters(job.page?.seo.focusKeywords[0] || job.identity.name)), []);
+      const letters = lettersForProduct(findProfile(store.profileId)?.sku.letters ?? [], job.page?.seo.focusKeywords[0] ?? "", job.identity.name);
+      const sku = job.identity.sku || nextSku(skuStem(skuPrefixOf(store), letters), []);
       return { odooId: 500 + numberFrom(`odoo:${job.jobId}`, 9000), sku, note: "Simulated: nothing was written to Odoo." };
     },
 

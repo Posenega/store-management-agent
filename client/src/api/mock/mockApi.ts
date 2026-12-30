@@ -4,7 +4,7 @@
 // Nothing here calls a network or keeps data after a page reload.
 
 import { checkSkuPrefix, nextSku, skuStem, typeLetters } from "../../../../shared/sku";
-import { JOB_TRANSITIONS, type Job, type JobStatus } from "../../types/product-schema";
+import { JOB_TRANSITIONS, MATCH_FIELD, type Job, type JobStatus } from "../../types/product-schema";
 import type { AgentName, AgentRun, AiProviderId, ConnectedSystem, JobSummary, PlanUsage, Session, Store, StoreAi, StoreInvite, StoreSummary, UsageEvent } from "../../types/domain";
 import { ApiError, type ChangeTarget, type KeyFields, type NewJobInput, type StoreAgentApi } from "../types";
 import {
@@ -18,6 +18,7 @@ import {
   pharmacyStore,
   SAMPLE_ACCOUNTS,
   SAMPLE_INVITE,
+  SAMPLE_PROFILES,
   samplePlanUsage,
   sampleStore,
 } from "./fixtures";
@@ -40,6 +41,8 @@ interface Tenant {
   store: Store;
   jobs: Map<string, Job>;
   usage: PlanUsage;
+  /** The client profile the operator picked. */
+  profileId?: string | null;
 }
 
 interface PendingRedo {
@@ -223,6 +226,7 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       connections: { ...owner.store.connections },
       plan: { ...owner.usage },
       ai: copy(owner.store.ai),
+      profile: { using: owner.profileId ?? null, options: copy(SAMPLE_PROFILES) },
       owner: {
         email: account?.email ?? invite?.email ?? null,
         joined: hasJoined,
@@ -594,6 +598,16 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         return summary(owner);
       },
 
+      async setProfile(tenantId, profileId) {
+        await wait();
+        requireOperator();
+        const owner = tenants[tenantId];
+        if (!owner) throw new ApiError("not-found", "This store could not be found.");
+        if (profileId !== null && !SAMPLE_PROFILES.some((option) => option.id === profileId)) throw new ApiError("not-allowed", "Choose one of the client profiles on offer.");
+        owner.profileId = profileId;
+        return summary(owner);
+      },
+
       async updatePlan(tenantId, plan) {
         await wait();
         requireOperator();
@@ -772,11 +786,12 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       if (!question) throw new ApiError("not-found", "This question could not be found.");
       const trimmed = answer.trim();
       if (!trimmed) throw new ApiError("not-allowed", "Enter an answer first.");
+      if (question.choices && !question.choices.some((choice) => choice.value === trimmed)) throw new ApiError("not-allowed", "Choose one of the answers.");
       question.answer = trimmed;
       if (question.field === "identity.name") job.identity.name = trimmed;
       const stillBlocked = job.questionsForClient.some((q) => q.blocking && q.answer === null);
       if (job.status === "needs-answer" && !stillBlocked) {
-        move(job, "creating");
+        move(job, question.field === MATCH_FIELD ? "publishing" : "creating");
         run(owner, jobId);
       } else {
         job.updatedAt = now();

@@ -64,7 +64,7 @@ function likeToRegExp(pattern: string, flags: string, anchored: boolean): RegExp
 
 export async function startFakeStore(version: Version = "19"): Promise<FakeStore> {
   let nextId = 100;
-  const tables: FakeStore["tables"] = { "product.template": [], "product.product": [], "product.attribute": [], "product.attribute.value": [], "product.template.attribute.value": [] };
+  const tables: FakeStore["tables"] = { "product.template": [], "product.product": [], "product.attribute": [], "product.attribute.value": [], "product.template.attribute.value": [], "ir.config_parameter": [] };
   const fake = {
     version,
     tables,
@@ -85,6 +85,8 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
       const variants = variantsOf(row.id, row.active === false);
       return (variants.length === 1 ? variants[0].default_code : row.default_code) || false;
     }
+    // A value on a product carries the name of the attribute's value.
+    if (model === "product.template.attribute.value" && field === "name") return tables["product.attribute.value"].find((item) => item.id === row.product_attribute_value_id)?.name ?? false;
     const value = row[field];
     // A link to another record comes back as [id, name].
     if (["product_tmpl_id", "attribute_id", "product_attribute_value_id"].includes(field) && typeof value === "number") return [value, `record ${value}`];
@@ -94,7 +96,7 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
   function matches(model: string, row: Row, domain: unknown[]): boolean {
     const wantsArchived = domain.some((part) => Array.isArray(part) && part[0] === "active");
     if (!wantsArchived && row.active === false) return false;
-    return domain.every((part) => {
+    const holds = (part: unknown): boolean => {
       const [field, operator, wanted] = part as [string, string, unknown];
       if (field === "active") return (wanted as unknown[]).includes(row.active !== false);
       const raw = shown(model, row, field);
@@ -113,7 +115,18 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
         default:
           throw new Error(`The stand-in does not know the operator ${operator}.`);
       }
-    });
+    };
+    // "|" stands in front of the two conditions it joins, and can be nested. What is left is joined by "and".
+    const parts = [...domain];
+    const next = (): boolean => {
+      const part = parts.shift();
+      if (part !== "|") return holds(part);
+      const [left, right] = [next(), next()];
+      return left || right;
+    };
+    let all = true;
+    while (parts.length > 0) all = next() && all;
+    return all;
   }
 
   function createRecord(model: string, values: Record<string, unknown>): number {
@@ -254,6 +267,8 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
         fake.requests.push({ path: `${model}/${name}`, key });
         if (database !== "main" || uid !== 7 || key !== KEY) return answer({ error: { message: "Odoo Server Error", data: { message: "Access Denied" } } });
         const verdict = fake.onCall(model, name);
+        // Too many requests: Odoo's hosting answers this itself, before either API.
+        if (typeof verdict === "object" && verdict.status === 429) return void res.writeHead(429, { "content-type": "text/html" }).end("429 Too Many Requests");
         if (typeof verdict === "object") return answer({ error: { message: "Odoo Server Error", data: { message: verdict.message ?? "Refused by the stand-in." } } });
         const input =
           name === "search_read" || name === "search_count"

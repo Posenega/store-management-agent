@@ -52,6 +52,8 @@ export interface SafeFetchOptions {
   /** On a developer's own machine only: lets tests reach local addresses and plain http. */
   allowPrivateHosts: boolean;
   timeoutMs?: number;
+  /** How to wait before trying again. Tests pass their own, so they do not really wait. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** Checks what a client typed as their store's address and returns it tidied, without a trailing slash. */

@@ -1,6 +1,7 @@
 // Product schema for the store management agent MVP.
 // Agreed 2026-12-08: variants included, USD only, a fixed set of common facts
-// plus free spec rows, and only a missing product name stops a job.
+// plus free spec rows, and only a missing product name stops a job (since
+// 2026-12-22 also a product that may already be in the client's Odoo).
 //
 // The page section mirrors the existing Novafield spec format (same blocks,
 // same two tabs, same SEO fields) in camelCase. A small adapter maps it to the
@@ -48,7 +49,10 @@ export interface ProductVariant {
 }
 
 export interface ProductIdentity {
+  /** The product's title, as shown in the shop. Written by the Content agent, or typed by the client. */
   name: string;
+  /** What the client's file calls the product, when the title was written differently. Used to recognize it in Odoo. */
+  nameInFile?: string;
   /** Parent SKU. The pattern (for example NFC-XXX-000) is a client profile setting. */
   sku: string;
   /** Base price. Odoo owns SKU, price and stock once the product is written. */
@@ -94,14 +98,27 @@ export interface ProductFacts {
 
 // ---------- Open questions ----------
 
+export interface QuestionChoice {
+  value: string;
+  label: string;
+  /** A second line, such as the SKU and price of a product in Odoo. */
+  detail?: string;
+}
+
+/** The field of the question "is this product already in your Odoo?". Its answer is a product's id in Odoo, or MATCH_NEW. */
+export const MATCH_FIELD = "odoo.match";
+export const MATCH_NEW = "new";
+
 export interface ClientQuestion {
   id: string;
   /** The schema field the question is about, such as "price" or "facts.capacity". */
   field: string;
   question: string;
   answer: string | null;
-  /** Only a missing product name blocks. Everything else is shown at page confirmation. */
+  /** Two things block: a missing product name, and a product that may already be in Odoo. Everything else is shown at page confirmation. */
   blocking: boolean;
+  /** The answers to pick from, when it is not a question to type an answer to. The answer is then a choice's value. */
+  choices?: QuestionChoice[];
   /** True once the page has been written with this answer taken into account. */
   onPage?: boolean;
 }
@@ -211,7 +228,7 @@ export interface ProductImage {
 export type JobStatus =
   | "uploaded" // client sent the file and photos
   | "extracting" // Intake agent is reading the file
-  | "needs-answer" // a blocking question (missing product name) waits for the client
+  | "needs-answer" // a blocking question (missing product name, or already in Odoo?) waits for the client
   | "creating" // Content and Image agents are writing the page and making images
   | "qa" // QA agent is checking the result
   | "awaiting-page-confirmation" // client's turn
@@ -224,7 +241,8 @@ export type JobStatus =
 export const JOB_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
   uploaded: ["extracting", "failed"],
   extracting: ["creating", "needs-answer", "failed"],
-  "needs-answer": ["creating"],
+  // Back to the step that asked: writing the page, or publishing.
+  "needs-answer": ["creating", "publishing"],
   creating: ["qa", "failed"],
   // QA can send work back for fixes; the orchestrator caps the number of rounds.
   // After an image redo the page is already confirmed, so QA hands back to the image step.
@@ -233,7 +251,7 @@ export const JOB_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
   "awaiting-page-confirmation": ["awaiting-image-confirmation", "creating"],
   // The client confirms, or asks for images to be regenerated.
   "awaiting-image-confirmation": ["publishing", "creating"],
-  publishing: ["live", "failed"],
+  publishing: ["live", "needs-answer", "failed"],
   live: [],
   // Retry returns to the step that failed.
   failed: ["extracting", "creating", "publishing"],

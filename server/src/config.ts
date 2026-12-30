@@ -25,6 +25,12 @@ const schema = z.object({
   SIMULATE_CONNECTIONS: flag,
   ODOO_WRITES: flag,
   DEMO_ACCOUNTS: flag,
+  DEMO_TEST_ODOO: flag,
+  DEMO_PROFILE: z.string().optional(),
+  ODOO_TEST_ADDRESS: z.string().optional(),
+  ODOO_TEST_DATABASE: z.string().optional(),
+  ODOO_TEST_KEY: z.string().optional(),
+  ODOO_TEST_LOGIN: z.string().optional(),
   WORKERS: z.coerce.number().int().min(0).max(16).default(2),
   // One key per model provider. A provider with a key is switched on.
   ANTHROPIC_API_KEY: z.string().optional(),
@@ -71,6 +77,27 @@ function loadAi(parsed: z.infer<typeof schema>): AiSettings {
   return { providers, defaultProvider: wanted ?? (Object.keys(providers)[0] as AiProviderId | undefined) ?? null };
 }
 
+export interface DemoOdoo {
+  address: string;
+  database: string;
+  apiKey: string;
+  login?: string;
+}
+
+/** An address that says it is not the live one, such as your-company-test.odoo.com. */
+const TEST_HOST = /(^|[-.])(test|testing|staging|sandbox)([-.]|$)/i;
+
+/** The test copy of an Odoo the sample store works with, or an error that says what is missing. */
+function loadDemoOdoo(parsed: z.infer<typeof schema>): DemoOdoo | null {
+  if (!parsed.DEMO_TEST_ODOO) return null;
+  if (!parsed.DEMO_ACCOUNTS || !parsed.ODOO_WRITES) throw new Error("DEMO_TEST_ODOO only works together with DEMO_ACCOUNTS and ODOO_WRITES. Start it with: npm run dev:odoo");
+  const [address, database, apiKey, login] = [parsed.ODOO_TEST_ADDRESS, parsed.ODOO_TEST_DATABASE, parsed.ODOO_TEST_KEY, parsed.ODOO_TEST_LOGIN].map((value) => value?.trim() ?? "");
+  if (!address || !database || !apiKey) throw new Error("Set ODOO_TEST_ADDRESS, ODOO_TEST_DATABASE and ODOO_TEST_KEY in server/.env first (see server/.env.example).");
+  const host = URL.canParse(address) ? new URL(address).hostname : "";
+  if (!TEST_HOST.test(host)) throw new Error(`ODOO_TEST_ADDRESS (${host || "not an address"}) does not look like a test copy: its name should contain "test", "staging" or "sandbox". Nothing was connected.`);
+  return { address, database, apiKey, ...(login ? { login } : {}) };
+}
+
 export interface Config {
   env: "development" | "test" | "production";
   port: number;
@@ -94,6 +121,13 @@ export interface Config {
   odooWrites: boolean;
   /** A developer's machine only: creates sample accounts with a known password at start. */
   demoAccounts: boolean;
+  /**
+   * A developer's machine only: the sample store is connected to this test copy
+   * of an Odoo, and the server connects to no other. Holds a key: never log it.
+   */
+  demoOdoo: DemoOdoo | null;
+  /** The client profile the sample store starts with. */
+  demoProfile: string | null;
   /** How many jobs this process moves forward at once. Zero means it only serves the API. */
   workers: number;
   /** The model providers that have a key. With none, every agent is simulated. Holds secrets: never log it. */
@@ -151,6 +185,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     simulateConnections: parsed.SIMULATE_CONNECTIONS,
     odooWrites: parsed.ODOO_WRITES,
     demoAccounts: parsed.DEMO_ACCOUNTS,
+    demoOdoo: loadDemoOdoo(parsed),
+    demoProfile: parsed.DEMO_PROFILE?.trim() || null,
     workers: parsed.WORKERS,
     ai: loadAi(parsed),
     warnings,

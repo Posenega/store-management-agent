@@ -203,6 +203,12 @@ export function createApp(ctx: Context): express.Express {
     res.json((await stores.listStoreSummaries(ctx)).find((store) => store.tenantId === req.params.tenantId));
   });
 
+  // The operator sets whose house rules a store's products follow.
+  api.patch("/operator/stores/:tenantId/profile", async (req, res) => {
+    requireOperator(req);
+    res.json(await stores.setProfile(ctx, req.params.tenantId, req.body?.profileId ?? null));
+  });
+
   api.get("/operator/jobs", async (req, res) => {
     requireOperator(req);
     const [all, tenants, events] = await Promise.all([ctx.store.jobs.listAll(), ctx.store.tenants.list(), ctx.store.events.listAll()]);

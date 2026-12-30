@@ -121,6 +121,8 @@ export interface AgentRun {
   error: string | null;
   /** What the run did, in plain sentences, when the agent has something to say (the Catalog agent does). */
   note?: string | null;
+  /** Something the client should look into, such as variants their Odoo does not have. */
+  warning?: string | null;
 }
 
 /** One billable call. Costs are summed from these, never stored twice. */
@@ -164,6 +166,14 @@ export interface StoreSummary {
   /** The store owner's account: whether they have set their password yet, or are still only invited. */
   owner: StoreOwner;
   ai: StoreAi;
+  profile: StoreProfileChoice;
+}
+
+/** Whose house rules (voice, SKU letters, page layout, search endings) a store's products follow. The operator's setting. */
+export interface StoreProfileChoice {
+  /** The id of the store's client profile. Null: the general rules. */
+  using: string | null;
+  options: { id: string; label: string }[];
 }
 
 export interface StoreOwner {

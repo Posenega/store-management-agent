@@ -70,6 +70,11 @@ describe("where a product sits", () => {
     expect(state.stages.read.tone).toBe("working");
   });
 
+  it("keeps a product that asks a question on the step that asked", () => {
+    const state = deriveLive({ jobs: [job("a", "needs-answer")], runs: [run("a", "catalog", "succeeded", "publishing"), run("a", "intake", "succeeded", "extracting")], events: null }, NOW);
+    expect(state.products[0]).toMatchObject({ stage: "publish", tone: "needs-you", action: "Answer" });
+  });
+
   it("keeps a failed product on the step that failed", () => {
     const state = deriveLive({ jobs: [job("a", "failed")], runs: [run("a", "catalog", "failed", "publishing")], events: null }, NOW);
     expect(state.products[0]).toMatchObject({ stage: "publish", tone: "failed", action: "Retry" });

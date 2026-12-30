@@ -2,7 +2,7 @@
 // itself and by the command-line scripts, so both see the same data.
 
 import type { Config } from "./config";
-import { createLiveTester, createSimulatedTester } from "./connections/tester";
+import { createLiveTester, createSimulatedTester, createTestCopyTester } from "./connections/tester";
 import type { Context } from "./context";
 import { createMemoryStore } from "./data/memory";
 import { connectMongoStore } from "./data/mongo/store";
@@ -25,6 +25,7 @@ export async function createRuntime(config: Config): Promise<{ ctx: Context; orc
   const models = createModelRegistry(config.ai);
   const agents = createAgents({ models, files, logger, simulatedStepMs: config.simulatedStepMs, odoo: catalogSettings(config) });
   const orchestrator = createOrchestrator({ store, files, agents, logger, now });
-  const tester = config.simulateConnections ? createSimulatedTester() : createLiveTester({ allowPrivateHosts: config.allowPrivateHosts });
+  const guard = { allowPrivateHosts: config.allowPrivateHosts };
+  const tester = config.demoOdoo ? createTestCopyTester(config.demoOdoo, guard) : config.simulateConnections ? createSimulatedTester() : createLiveTester(guard);
   return { ctx: { config, store, files, logger, tester, models, queue: orchestrator, now }, orchestrator };
 }

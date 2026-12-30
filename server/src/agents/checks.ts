@@ -27,3 +27,31 @@ export function unsupportedNumbers(written: string[], sources: string[]): string
   }
   return [...missing];
 }
+
+/** Shared runs of this many words are copying. Shorter ones happen by chance, or name a plain fact. */
+const COPIED_RUN = 8;
+/** A line this long that is in the source from its first word to its last is copied too. */
+const COPIED_LINE = 5;
+
+/** A text as plain lower-case words. */
+const wordsOf = (text: string): string[] =>
+  text
+    .replace(/<[^>]*>/g, " ")
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * The pieces of a page's copy that were taken over from the client's document
+ * instead of being written afresh. Only wording is compared: what a sentence
+ * claims is not checked here.
+ */
+export function copiedLines(written: string[], sources: string[]): string[] {
+  const texts = sources.map((source) => ` ${wordsOf(source).join(" ")} `);
+  const inSource = (words: string[]) => texts.some((text) => text.includes(` ${words.join(" ")} `));
+  return written.filter((line) => {
+    const words = wordsOf(line);
+    if (words.length >= COPIED_LINE && inSource(words)) return true;
+    for (let at = 0; at + COPIED_RUN <= words.length; at++) if (inSource(words.slice(at, at + COPIED_RUN))) return true;
+    return false;
+  });
+}

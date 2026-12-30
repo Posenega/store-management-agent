@@ -45,6 +45,8 @@ export interface OperatorApi {
   updatePlan(tenantId: string, plan: { planName: string; productsPerMonth: number }): Promise<StoreSummary>;
   /** Sets a store's AI model for its owner. Null puts the store back on the default. */
   setAiProvider(tenantId: string, provider: AiProviderId | null): Promise<StoreSummary>;
+  /** Sets whose house rules a store's products follow. Null puts the store back on the general rules. */
+  setProfile(tenantId: string, profileId: string | null): Promise<StoreSummary>;
 }
 
 export interface StoreAgentApi {

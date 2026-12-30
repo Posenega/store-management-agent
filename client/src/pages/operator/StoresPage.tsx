@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { AddClientDialog, ChangePlanDialog, NewLinkDialog } from "../../components/operator/ClientDialogs";
+import { AddClientDialog, StoreSettingsDialog, NewLinkDialog } from "../../components/operator/ClientDialogs";
 import { Alert } from "../../components/ui/Alert";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -39,7 +39,7 @@ export function StoresPage() {
   const data = useOperatorData();
   const [adding, setAdding] = useState(false);
   const [linkFor, setLinkFor] = useState<string | null>(null);
-  const [planFor, setPlanFor] = useState<string | null>(null);
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const stores = data.status === "ready" ? data.data.stores : [];
   const byId = (tenantId: string | null) => stores.find((store) => store.tenantId === tenantId) ?? null;
   const addButton = <Button onClick={() => setAdding(true)}>Add a client</Button>;
@@ -49,7 +49,7 @@ export function StoresPage() {
       <PageHeader title="Stores" hint="Every client's store. Each client only ever sees their own." action={addButton} />
       <AddClientDialog open={adding} onClose={() => setAdding(false)} onChanged={data.reload} />
       <NewLinkDialog store={byId(linkFor)} onClose={() => setLinkFor(null)} onChanged={data.reload} />
-      <ChangePlanDialog store={byId(planFor)} onClose={() => setPlanFor(null)} onChanged={data.reload} />
+      <StoreSettingsDialog store={byId(settingsFor)} onClose={() => setSettingsFor(null)} onChanged={data.reload} />
       {data.status === "loading" && <LoadingState />}
       {data.status === "error" && <ErrorState message={data.message} onRetry={data.reload} />}
       {data.status === "ready" && data.data.stores.length === 0 && (
@@ -131,13 +131,16 @@ export function StoresPage() {
                                 <span className="text-sm tabular-nums">
                                   {productsUsed} of {productsPerMonth} <span className="text-muted">· {planName}</span>
                                 </span>
-                                <button type="button" className={linkButton} onClick={() => setPlanFor(store.tenantId)} aria-label={`Change plan${store.ai.options.length > 0 ? " and AI model" : ""} for ${store.name}`}>
+                                <button type="button" className={linkButton} onClick={() => setSettingsFor(store.tenantId)} aria-label={`Change settings for ${store.name}`}>
                                   Change
                                 </button>
                               </div>
                               <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-canvas">
                                 <div className={cx("h-full rounded-full", share >= 1 ? "bg-bad-700" : share >= 0.8 ? "bg-wait-700" : "bg-brand-600")} style={{ width: `${share * 100}%` }} />
                               </div>
+                              {store.profile.using && (
+                                <span className="text-[13px] text-muted">Rules: {store.profile.options.find((option) => option.id === store.profile.using)?.label}</span>
+                              )}
                               {store.ai.using && (
                                 <span className="text-[13px] text-muted">
                                   AI: {store.ai.using.label}

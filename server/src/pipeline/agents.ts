@@ -64,8 +64,16 @@ export type QaResult = { ok: true } | { ok: false; redo: "page" | "images"; note
  */
 export interface ContentResult {
   page: PageSpec;
+  /** The product's title, as written. Left out by an agent that writes none. */
+  name?: string;
   /** Things on the page the client is asked to check. Never blocking. */
   questions?: IntakeResult["questions"];
+}
+
+/** The Catalog agent stopped before writing anything, because only the client can say how to go on. */
+export interface CatalogQuestion {
+  ask: Pick<ClientQuestion, "field" | "question" | "choices">;
+  note: string;
 }
 
 export interface CatalogResult {
@@ -80,6 +88,8 @@ export interface CatalogResult {
   variants?: { optionValues: Record<string, string>; sku: string; odooId: number }[];
   /** What was done, in plain sentences. Kept on the record of the run. */
   note?: string;
+  /** Something the client should look into. Shown to them, and kept on the run. */
+  warning?: string;
 }
 
 export interface Agents {
@@ -90,7 +100,7 @@ export interface Agents {
   image(input: { job: JobRecord; note: string | null; imageFile?: string }, meter: Meter, signal?: AbortSignal): Promise<{ images: ImageOutput[] }>;
   qa(input: { job: JobRecord }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;
   /** Creates or updates the product in Odoo. Must find an existing product by SKU, so running it twice is harmless. */
-  catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<CatalogResult>;
+  catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<CatalogResult | CatalogQuestion>;
   /** Fills the store draft and publishes. Plain code, not a model. */
   publisher(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<{ wooId: number }>;
 }

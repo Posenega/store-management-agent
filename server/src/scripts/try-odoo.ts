@@ -6,7 +6,7 @@
 //   npm --prefix server run try-odoo -- find "NFC-PLO-001"
 //   npm --prefix server run try-odoo -- find "" "PILLSYNC Weekly Pill Organizer"
 //       Says what the agent would do with a product of that SKU, or of that
-//       name and no SKU. Reads only.
+//       name and no SKU: use one that is there, ask, or create it. Reads only.
 //   npm --prefix server run try-odoo -- create simple
 //   npm --prefix server run try-odoo -- create variants
 //       Creates one clearly named test product. Asks you to type the
@@ -18,7 +18,7 @@
 
 import "../env";
 import { createInterface } from "node:readline/promises";
-import { catalogProduct, CatalogProblem, type CatalogInput } from "../agents/catalog/agent";
+import { catalogProduct, CatalogProblem, SimilarProducts, type CatalogInput } from "../agents/catalog/agent";
 import { createOdooClient, OdooError, type OdooClient } from "../connections/odooClient";
 import { createLiveTester } from "../connections/tester";
 
@@ -89,8 +89,11 @@ try {
       console.log(outcome.notes.join("\n"));
       console.log(`\nOdoo id ${outcome.odooId}, SKU ${outcome.sku}, price ${outcome.price}.`);
     } catch (error) {
-      if (!(error instanceof WouldWrite)) throw error;
-      console.log(`It is not in Odoo. The agent would ${error.message}`);
+      if (error instanceof SimilarProducts) {
+        console.log("Similar names are in Odoo. The agent would ask the client whether it is one of these, or a new product:");
+        for (const item of error.found) console.log(`  ${(item.code || "(no SKU)").padEnd(22)} ${String(item.listPrice).padStart(8)}  ${item.name}${item.active ? "" : "  (archived)"}`);
+      } else if (!(error instanceof WouldWrite)) throw error;
+      else console.log(`It is not in Odoo. The agent would ${error.message}`);
     }
     console.log("\nNothing was changed.");
   } else {
@@ -108,7 +111,7 @@ try {
       console.log("Stopped. Nothing was changed.");
       process.exit(0);
     }
-    const outcome = await catalogProduct(odoo, { ...sample, skuPrefix: prefix });
+    const outcome = await catalogProduct(odoo, { ...sample, skuPrefix: prefix, match: "new" });
     console.log(`\n${outcome.existed ? "Already there, left as it was." : "Done."}`);
     for (const note of outcome.notes) console.log(`  ${note}`);
     console.log(`  Odoo id ${outcome.odooId}, SKU ${outcome.sku}, price ${outcome.price}.`);

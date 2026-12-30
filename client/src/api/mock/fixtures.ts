@@ -18,6 +18,9 @@ export const sampleAi = (choice: AiProviderId | null): StoreAi => ({
   using: { ...(SAMPLE_AI_OPTIONS.find((option) => option.id === choice) ?? SAMPLE_AI_OPTIONS[0]) },
 });
 
+/** The client profiles on offer on sample data. Picking one is remembered, but the sample pages do not change. */
+export const SAMPLE_PROFILES = [{ id: "sample-rules", label: "Sample house rules" }];
+
 /**
  * Sample accounts: a store that is already running, a brand-new one that has to
  * go through setup, and the operator who runs the service.
