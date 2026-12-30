@@ -81,6 +81,8 @@ const jobSchema = new Schema(
     redoCounts: { page: { type: Number, default: 0 }, images: { type: Number, default: 0 } },
     odooId: { type: Number, default: null },
     wooId: { type: Number, default: null },
+    // Absent on products finished before the Publisher was real.
+    websiteUrl: { type: String },
     confirmations: { type: Mixed, required: true },
     failure: { type: Mixed, default: null },
     productFileAssetId: { type: String, default: null },

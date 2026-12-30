@@ -285,6 +285,8 @@ export interface Job {
   redoCounts: { page: number; images: number };
   odooId: number | null;
   wooId: number | null;
+  /** Where the published product can be seen. Absent or null when nothing was really published. */
+  websiteUrl?: string | null;
   confirmations: {
     page: Confirmation | null;
     images: Confirmation | null;

@@ -19,7 +19,7 @@ export function AiModelForm({ store, onSaved }: { store: Store; onSaved: (store:
   useEffect(() => setPicked(choice), [choice]);
 
   if (options.length === 0) {
-    return <p className="text-muted">There is no model to choose yet: the agents on this server are simulated.</p>;
+    return <p className="text-muted">There is no model to choose yet: the agents that use AI are simulated on this server.</p>;
   }
 
   const submit = async (event: FormEvent) => {

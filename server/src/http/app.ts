@@ -130,7 +130,7 @@ export function createApp(ctx: Context): express.Express {
   // What this server is, so the web app can say plainly what is simulated. Needs no sign-in.
   api.get("/info", (_req, res) => {
     // Reading the file is real once a model provider has a key. The other agents are still simulated.
-    const live: ApiInfo["liveAgents"] = liveAgents({ modelsEnabled: ctx.models.enabled, odooWrites: ctx.config.odooWrites });
+    const live: ApiInfo["liveAgents"] = liveAgents({ modelsEnabled: ctx.models.enabled, odooWrites: ctx.config.odooWrites, websiteWrites: ctx.config.websiteWrites });
     const info: ApiInfo = { data: "server", agents: live.length ? "partly" : "simulated", liveAgents: live, sampleAccounts: ctx.demo?.accounts ?? [], sampleInviteToken: ctx.demo?.inviteToken ?? null };
     res.json(info);
   });

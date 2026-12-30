@@ -36,11 +36,15 @@ const SPEC: Record<ConnectedSystem, { name: string; fields: FieldSpec[]; where: 
       { key: "address", label: "Your website address", placeholder: "https://your-store.com" },
       { key: "consumerKey", label: "Consumer key", secret: true },
       { key: "consumerSecret", label: "Consumer secret", secret: true },
+      { key: "wpUser", label: "WordPress username", hint: "The user the application password belongs to: an Administrator or a Shop manager." },
+      { key: "wpPassword", label: "WordPress application password", hint: "Not the password you sign in with. We use it to write the page and add the photos.", secret: true },
     ],
     where: [
       "In your website's admin, go to WooCommerce, then Settings, then Advanced, then REST API.",
       "Choose Add key. Set Permissions to Read/Write.",
       "Choose Generate API key and copy the consumer key and the consumer secret. The secret is only shown once.",
+      "Then go to Users, then Profile, and find Application Passwords near the bottom.",
+      "Type a name such as Store Agent, choose Add Application Password, and copy the password it shows you.",
     ],
   },
 };

@@ -200,7 +200,7 @@ describe("first-run setup", () => {
     const bad = await api.connect({ system: "odoo", values: { address: "not-an-address", database: "db", apiKey: "key" } });
     expect(bad.ok).toBe(false);
     const odoo = await api.connect({ system: "odoo", values: { address: "https://corner.odoo.com", database: "corner", apiKey: "key" } });
-    const woo = await api.connect({ system: "woocommerce", values: { address: "https://corner-pharmacy.com", consumerKey: "ck", consumerSecret: "cs" } });
+    const woo = await api.connect({ system: "woocommerce", values: { address: "https://corner-pharmacy.com", consumerKey: "ck", consumerSecret: "cs", wpUser: "owner", wpPassword: "app pass" } });
     expect(odoo.ok && woo.ok).toBe(true);
     expect((await api.completeSetup()).setupComplete).toBe(true);
   });

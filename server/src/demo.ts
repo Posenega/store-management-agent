@@ -28,12 +28,14 @@ export async function seedDemo(ctx: Context): Promise<void> {
   const ready = await createStoreWithInvite(ctx, { email: DEMO_CLIENT, storeName: "Sample Home Care Store", planName: "Starter", productsPerMonth: 30 });
   await acceptInvite(ctx, ready.inviteLink.split("/").pop()!, DEMO_PASSWORD);
   if (ctx.config.demoProfile) await setProfile(ctx, ready.tenantId, ctx.config.demoProfile);
-  const { demoOdoo } = ctx.config;
+  const { demoOdoo, demoWebsite } = ctx.config;
   if (ctx.config.simulateConnections || demoOdoo) {
     const odoo = await connect(ctx, ready.tenantId, { system: "odoo", values: demoOdoo ?? { address: "https://odoo.sample-store.test", database: "sample", apiKey: "sample-key" } });
     if (!odoo.ok) ctx.logger.error(`The sample store is not connected to Odoo: ${odoo.message}`);
     else if (demoOdoo) ctx.logger.warn(`The sample store writes to the Odoo test copy at ${demoOdoo.address}.`);
-    await connect(ctx, ready.tenantId, { system: "woocommerce", values: { address: "https://sample-store.test", consumerKey: "ck_sample", consumerSecret: "cs_sample" } });
+    const website = await connect(ctx, ready.tenantId, { system: "woocommerce", values: demoWebsite ?? { address: "https://sample-store.test", consumerKey: "ck_sample", consumerSecret: "cs_sample", wpUser: "sample", wpPassword: "sample" } });
+    if (!website.ok) ctx.logger.error(`The sample store is not connected to its website: ${website.message}`);
+    else if (demoWebsite) ctx.logger.warn(`The sample store publishes to the website test copy at ${demoWebsite.address}.`);
     await ctx.store.tenants.update(ready.tenantId, { setupComplete: true });
   }
 

@@ -5,7 +5,7 @@ import type { TenantRecord } from "../data/types";
 import { NOVAFIELD } from "./novafield";
 import type { ClientProfile } from "./types";
 
-export type { ClientProfile } from "./types";
+export type { ClientProfile, ShopPage } from "./types";
 
 const PROFILES: ClientProfile[] = [NOVAFIELD];
 

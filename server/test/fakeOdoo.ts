@@ -219,6 +219,7 @@ export async function startFakeStore(version: Version = "19"): Promise<FakeStore
       if (url.pathname.startsWith("/shop/")) {
         const [key, secret] = Buffer.from((req.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString().split(":");
         fake.requests.push({ path: url.pathname, key: key ?? "" });
+        if (url.pathname === "/shop/wp-json/wp/v2/users/me") return json(200, { id: 1, capabilities: { edit_products: true, publish_products: true, upload_files: true, unfiltered_html: true } });
         if (key !== FAKE_KEYS.wooKey || secret !== FAKE_KEYS.wooSecret) return json(401, { code: "woocommerce_rest_cannot_view" });
         if (req.method !== "GET") return json(405, { message: "The stand-in website is read-only." });
         if (url.pathname === "/shop/wp-json/wc/v3/products/categories") return json(200, [{ name: "Mobility" }, { name: "Bathroom Safety" }]);

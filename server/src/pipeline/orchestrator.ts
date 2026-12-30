@@ -278,8 +278,11 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
           await save(job);
         }
         if (job.wooId === null) {
-          const { wooId } = await runAgent(job, "publisher", (meter, signal) => agents.publisher({ job, store: tenant }, meter, signal));
+          const wanted = [...new Set([...job.images, ...job.sourcePhotos].map((item) => item.assetId))];
+          const assets = (await Promise.all(wanted.map((id) => store.assets.get(id)))).filter((asset) => asset !== null);
+          const { wooId, url } = await runAgent(job, "publisher", (meter, signal) => agents.publisher({ job, store: tenant, assets }, meter, signal));
           job.wooId = wooId;
+          job.websiteUrl = url ?? null;
         }
         move(job, "live");
         return save(job);

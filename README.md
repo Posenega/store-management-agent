@@ -13,10 +13,11 @@ all work. Of the agents, **two are real when you give the server a model key:
 the Intake agent, which reads the product file, and the Content agent, which
 writes the page**. A third, **the Catalog agent, which creates the product in
 the store's Odoo, is real only when you switch it on** (`ODOO_WRITES=true` in
-`server/.env`; it is off unless you set it). The others are simulated: the
-images are stand-ins, the quality check passes everything, and nothing is
-written to the website. Without a key and with the switch off, every agent is
-simulated. The app says which, on every screen.
+`server/.env`; it is off unless you set it). A fourth, **the Publisher, which
+fills and publishes the product's page on the website, has a switch of its
+own** (`WEBSITE_WRITES=true`, also off unless you set it). The others are
+simulated: the images are stand-ins, and the quality check passes everything.
+Without a key and with the switches off, every agent is simulated. The app says which, on every screen.
 
 ## Run it
 
@@ -26,13 +27,14 @@ You need Node 22 or newer.
 npm run setup      # installs the client's and the server's packages (first time, and after pulling)
 ```
 
-Then one of four ways:
+Then one of five ways:
 
 | Command | What runs | Needs |
 |---|---|---|
 | `npm run dev` | The web app alone, on invented data in the browser. A reload resets it. | Nothing |
 | `npm run dev:full` | The web app and the server. The server keeps everything in memory and forgets it when stopped. Sample accounts are offered on the sign-in page, and connecting a store is simulated. | Nothing |
 | `npm run dev:odoo` | The same as `dev:full`, but **confirmed products are really created in a test copy of Odoo**. It connects to that one Odoo only, and refuses it unless its address says it is a test and Odoo itself marks the database as a test copy. The website stays simulated. | `ODOO_TEST_*` in `server/.env` |
+| `npm run dev:shop` | The same as `dev:odoo`, and **confirmed products are really published on a test copy of a website**. It connects to that one website only, and refuses it unless its address says it is a test and the site gives that address as its own. | `ODOO_TEST_*` and `WEBSITE_TEST_*` in `server/.env` |
 | `npm run dev:mongo` | The web app and the server, with MongoDB. Data stays. | MongoDB running, and `server/.env` (below) |
 
 Open the address the web app prints (http://localhost:5173).
@@ -197,6 +199,32 @@ only after the client has confirmed both the page and the images.
 - What it did is kept as a note on the run. The client sees it on the product
   ("In Odoo"), and the operator on the run's detail.
 
+What the Publisher does. It is plain code, with no model, and it runs right
+after the Catalog agent.
+
+- **It is off unless you turn it on.** With `WEBSITE_WRITES=false` (the
+  default) it is simulated and no website is ever changed. It needs
+  `ODOO_WRITES=true` too: a product is in Odoo before it is on the website.
+- **Two sign-ins.** A WooCommerce key (Read/Write), and a WordPress
+  application password of an Administrator or Shop manager. WooCommerce strips
+  styles and icons out of a description, so the page's text and the photos go
+  through WordPress itself.
+- **It fills the store's own draft**, found by SKU, or makes one when there is
+  none. The SKU, price and stock of a product already in the shop are Odoo's
+  and are never sent.
+- **It never changes a page someone else made**, whether published or half
+  written. It stops and says so.
+- **It checks before it publishes.** Everything is read back and compared with
+  what was sent. If anything differs, the product stays a draft.
+- **The layout comes from the client profile**: stylesheet, icons, and which
+  fields the theme and the SEO plugin read. A store without a profile gets
+  plain HTML.
+- **Photos.** Images are still simulated, so the sample pictures are never
+  uploaded: the client's own photos are used, and the client is told.
+- **Variants.** Each becomes a variation with its own SKU. If the shop already
+  has those SKUs as separate products, it stops before changing anything.
+- **Run twice, one product.** A second try finds what the first one made.
+
 ### Checks
 
 ```bash
@@ -299,14 +327,15 @@ server/                 The API and the workers (Express, TypeScript)
     pipeline/
       orchestrator.ts   The fixed state machine and the queue worker
       agents.ts         What the orchestrator asks of each agent
-      createAgents.ts   Which agents are real (Intake and Content with a model key, Catalog with ODOO_WRITES) and which are stand-ins
+      createAgents.ts   Which agents are real (Intake and Content with a model key, Catalog with ODOO_WRITES, Publisher with WEBSITE_WRITES) and which are stand-ins
       simulatedAgents.ts  The stand-ins for the agents not built yet
     agents/intake/      The Intake agent: reading the file, its instructions, checking the answer
     agents/content/     The Content agent: its instructions, the page a model returns, cleaning it
     agents/catalog/     The Catalog agent: finding or creating the product in Odoo, variant prices
+    agents/publisher/   The Publisher: building the page's HTML, filling the draft, checking it, publishing
     agents/checks.ts    Checks that use no model: numbers on a page that no source states
     models/             One interface for model calls; Claude, OpenAI and Gemini behind it; prices
-    connections/        Odoo and WooCommerce tests, the Odoo client for both of its APIs, a read-only WooCommerce lookup, and the guard on outside calls
+    connections/        Odoo and WooCommerce tests, the Odoo client for both of its APIs, a read-only WooCommerce lookup, the website client the Publisher writes with, and the guard on outside calls
     crypto/             Encryption of the clients' keys
     storage/            Where files are kept, and the checks on uploads
     data/
@@ -344,7 +373,7 @@ written while the rest is still simulated.
   and never sent back to the browser or written to the log. If that key is
   lost, clients have to connect again.
 - **Connection tests only read.** WooCommerce is asked for one product and the
-  category list; Odoo is asked how many products it has. The address a client
+  category list; WordPress is asked what the user may do; Odoo is asked how many products it has. The address a client
   types must be a public https address: the server refuses to call its own
   network.
 - **Any Odoo version.** Clients run different versions, so the Odoo test finds
@@ -424,12 +453,14 @@ Phases 1 and 2 (the web app on sample data) are done. Phase 3 (the server) is
 built: sign-in, stores, uploads, the job API, the queue and orchestrator, the
 usage cap, connection tests, and the web app wired to it. Phase 4 has
 started: the model providers, the Intake agent, the Content agent and the
-Catalog agent are built (tasks A1, A2, A4 and A3). The image, QA and
-Publisher agents are simulated, so nothing is written to a website, and
-nothing is written to Odoo unless `ODOO_WRITES` is on.
+Catalog agent and the Publisher are built (tasks A1, A2, A4, A3 and A8). The
+image and QA agents are simulated. Nothing is written to Odoo unless
+`ODOO_WRITES` is on, or to a website unless `WEBSITE_WRITES` is on as well.
 
 Not yet verified, and worth knowing:
 
+- **The Publisher has never written to a real website.** It is tested against
+  a stand-in WordPress only. A staging copy of Novafield's site is ready.
 - **The Catalog agent has written to one real Odoo: a test copy of
   Novafield's (Odoo 19, JSON-2 API), on 2026-12-13**, through `try-odoo`.
   Lookups by SKU and by name worked, and a simple product and a product with

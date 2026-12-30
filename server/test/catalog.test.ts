@@ -535,13 +535,14 @@ describe("the switch for writing to Odoo", () => {
   it("is off unless set, and cannot be on with simulated connections", () => {
     const base = { NODE_ENV: "test", DATA_STORE: "memory" };
     expect(loadConfig(base).odooWrites).toBe(false);
-    expect(loadConfig({ ...base, ODOO_WRITES: "true" })).toMatchObject({ odooWrites: true });
+    expect(loadConfig({ ...base, ODOO_WRITES: "true" })).toMatchObject({ odooWrites: true, websiteWrites: false });
     expect(() => loadConfig({ ...base, ODOO_WRITES: "true", SIMULATE_CONNECTIONS: "true" })).toThrow("ODOO_WRITES cannot be on together with SIMULATE_CONNECTIONS");
     // Off: the server builds no real Catalog agent at all.
     expect(catalogSettings(loadConfig(base))).toBeNull();
     expect(catalogSettings(loadConfig({ ...base, ODOO_WRITES: "true" }))).toMatchObject({ fetchOptions: { allowPrivateHosts: false } });
-    expect(liveAgents({ modelsEnabled: false, odooWrites: false })).toEqual([]);
-    expect(liveAgents({ modelsEnabled: true, odooWrites: true })).toEqual(["intake", "content", "catalog"]);
+    expect(liveAgents({ modelsEnabled: false, odooWrites: false, websiteWrites: false })).toEqual([]);
+    expect(liveAgents({ modelsEnabled: true, odooWrites: true, websiteWrites: false })).toEqual(["intake", "content", "catalog"]);
+    expect(liveAgents({ modelsEnabled: false, odooWrites: true, websiteWrites: true })).toEqual(["catalog", "publisher"]);
   });
 });
 
@@ -562,7 +563,7 @@ async function start(options: { writes: boolean; version?: "19" | "17"; prefix?:
   await browser.patch("/api/store/profile").field("name", "Test Store").field("skuPrefix", options.prefix ?? "nfc").expect(200);
   const odoo = { address: fake.odooAddress, database: "main", apiKey: FAKE_KEYS.odoo, ...(options.version === "17" ? { login: FAKE_KEYS.login } : {}) };
   expect((await browser.post("/api/store/connections").send({ system: "odoo", values: odoo }).expect(200)).body.ok).toBe(true);
-  expect((await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: fake.wooAddress, consumerKey: FAKE_KEYS.wooKey, consumerSecret: FAKE_KEYS.wooSecret } }).expect(200)).body.ok).toBe(true);
+  expect((await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: fake.wooAddress, consumerKey: FAKE_KEYS.wooKey, consumerSecret: FAKE_KEYS.wooSecret, wpUser: "owner", wpPassword: "app pass" } }).expect(200)).body.ok).toBe(true);
   await browser.post("/api/store/complete-setup").expect(200);
   fake.requests.length = 0;
 
@@ -699,7 +700,7 @@ describe("publishing through the server", () => {
     expect(fake.changes).toEqual([]);
     expect(job).toMatchObject({ odooId: existing.id, identity: { sku: "NFC-PLO-001", price: 12 } });
     expect(catalogRuns[0].note).toBe(
-      "Your file gave no SKU. A product with this name was already in Odoo as NFC-PLO-001, so that SKU is used. Nothing was changed in Odoo: its name, price and stock there stand. The website has no product with this SKU yet.",
+      "Your file gave no SKU. A product with this name was already in Odoo as NFC-PLO-001, so that SKU is used. Nothing was changed in Odoo: its name, price and stock there stand. The website had no draft of it yet at that point.",
     );
     // A product that was already there is looked for once on the website, not waited for.
     expect(waits).toEqual([]);

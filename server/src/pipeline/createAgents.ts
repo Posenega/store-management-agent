@@ -1,12 +1,14 @@
 // Which agents do real work. Reading the product file and writing the page are
 // real as soon as a model provider has a key. Creating the product in Odoo is
-// real only when the operator has switched Odoo writes on. The rest are
+// real only when the operator has switched Odoo writes on, and publishing to
+// the website only when they have switched website writes on. The rest are
 // simulated until they are built (Phase 4), and the app says so on every screen.
 
 import type { AgentName } from "../../../shared/domain";
 import { createCatalogAgent } from "../agents/catalog/agent";
 import { createContentAgent } from "../agents/content/agent";
 import { createIntakeAgent } from "../agents/intake/agent";
+import { createPublisherAgent } from "../agents/publisher/agent";
 import type { SafeFetchOptions } from "../connections/safeFetch";
 import type { Logger } from "../logger";
 import type { ModelRegistry } from "../models/registry";
@@ -21,11 +23,13 @@ export interface AgentSettings {
   simulatedStepMs: number;
   /** Set to make the Catalog agent real: how to open the stores' saved keys and reach their Odoo. */
   odoo?: { credentialsKey: Buffer; fetchOptions: SafeFetchOptions; draftWaitMs?: number; draftEveryMs?: number; sleep?: (ms: number) => Promise<void> } | null;
+  /** Set to make the Publisher real: how to open the stores' saved keys and reach their website. */
+  website?: { credentialsKey: Buffer; fetchOptions: SafeFetchOptions } | null;
 }
 
 /** The agents that are real with these settings, in the order they work. */
-export function liveAgents(settings: { modelsEnabled: boolean; odooWrites: boolean }): AgentName[] {
-  return [...(settings.modelsEnabled ? (["intake", "content"] as const) : []), ...(settings.odooWrites ? (["catalog"] as const) : [])];
+export function liveAgents(settings: { modelsEnabled: boolean; odooWrites: boolean; websiteWrites: boolean }): AgentName[] {
+  return [...(settings.modelsEnabled ? (["intake", "content"] as const) : []), ...(settings.odooWrites ? (["catalog"] as const) : []), ...(settings.websiteWrites ? (["publisher"] as const) : [])];
 }
 
 export function createAgents(deps: AgentSettings): Agents {
@@ -35,5 +39,7 @@ export function createAgents(deps: AgentSettings): Agents {
     agents.content = createContentAgent(deps);
   }
   if (deps.odoo) agents.catalog = createCatalogAgent({ ...deps.odoo, logger: deps.logger });
+  // The Image agent is still simulated, so the pictures it hands over are stand-ins.
+  if (deps.website) agents.publisher = createPublisherAgent({ ...deps.website, files: deps.files, logger: deps.logger, imagesAreReal: false });
   return agents;
 }

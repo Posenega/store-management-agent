@@ -12,9 +12,8 @@
 import { MATCH_FIELD, MATCH_NEW, type ProductIdentity, type ProductOption, type ProductVariant } from "../../../../shared/product-schema";
 import { createOdooClient, OdooError, type OdooClient, type OdooConnection, type OdooValues } from "../../connections/odooClient";
 import type { SafeFetchOptions } from "../../connections/safeFetch";
+import { openConnection } from "../../connections/saved";
 import { createWooClient, type WooClient, type WooConnection } from "../../connections/wooClient";
-import { open } from "../../crypto/secrets";
-import type { TenantRecord } from "../../data/types";
 import type { Logger } from "../../logger";
 import { AgentError, type Agents, type CatalogQuestion, type CatalogResult } from "../../pipeline/agents";
 import { extraKey, planPrices, type PricePlan } from "./prices";
@@ -414,7 +413,7 @@ function draftNote(check: DraftCheck, waitedMs: number): string {
     case "several":
       return "More than one product on the website has this SKU. That has to be sorted out before the page is filled in.";
     case "missing":
-      return waitedMs > 0 ? `The website had no draft of this product after ${Math.round(waitedMs / 60_000)} minutes.` : "The website has no product with this SKU yet.";
+      return waitedMs > 0 ? `The website had no draft of this product after ${Math.round(waitedMs / 60_000)} minutes.` : "The website had no draft of it yet at that point.";
     default:
       return "The website could not be checked for its draft of this product.";
   }
@@ -436,12 +435,6 @@ function askWhich(name: string, found: SimilarProduct[]): CatalogQuestion {
   };
 }
 
-function secrets<T>(store: TenantRecord, system: "odoo" | "woocommerce", key: Buffer): (T & { address: string }) | null {
-  const connection = store.connections[system];
-  if (connection.state !== "connected" || !connection.secret || !connection.address) return null;
-  return { ...(JSON.parse(open(key, connection.secret, `${store.id}:${system}`)) as T), address: connection.address };
-}
-
 export interface CatalogDeps {
   credentialsKey: Buffer;
   fetchOptions: SafeFetchOptions;
@@ -460,8 +453,8 @@ export function createCatalogAgent(deps: CatalogDeps): Agents["catalog"] {
     let odooKeys: (Omit<OdooConnection, "address" | "api"> & { address: string }) | null;
     let wooKeys: WooConnection | null;
     try {
-      odooKeys = secrets(store, "odoo", deps.credentialsKey);
-      wooKeys = secrets<Omit<WooConnection, "address">>(store, "woocommerce", deps.credentialsKey);
+      odooKeys = openConnection(store, "odoo", deps.credentialsKey);
+      wooKeys = openConnection<Omit<WooConnection, "address">>(store, "woocommerce", deps.credentialsKey);
     } catch (error) {
       deps.logger.error({ err: error, tenantId: store.id }, "A store's saved keys could not be opened.");
       throw new AgentError("We could not use your saved connection details. Connect Odoo and WooCommerce again in Settings, then try again.", { permanent: true });

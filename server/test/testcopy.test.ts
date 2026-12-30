@@ -46,7 +46,7 @@ describe("connecting to a test copy", () => {
   it("works when Odoo itself says it is a test copy, and simulates the website", async () => {
     const tester = await start("True");
     expect(await tester.test(odoo({ address: `${fake.odooAddress}/` }))).toMatchObject({ ok: true, odoo: { api: "json2" } });
-    expect(await tester.test({ system: "woocommerce", values: { address: "https://shop.test", consumerKey: "a", consumerSecret: "b" } })).toMatchObject({ ok: true, message: expect.stringContaining("Simulated") });
+    expect(await tester.test({ system: "woocommerce", values: { address: "https://shop.test", consumerKey: "a", consumerSecret: "b", wpUser: "owner", wpPassword: "app pass" } })).toMatchObject({ ok: true, message: expect.stringContaining("Simulated") });
   });
 
   it("refuses an Odoo that does not say so, or that cannot be asked", async () => {

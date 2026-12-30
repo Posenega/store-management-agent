@@ -6,9 +6,9 @@ import { PublishedAlert } from "./PublishedAlert";
 
 afterEach(cleanup);
 
-const shown = (liveAgents: string[], odooNote: string | null, data = "server") => {
+const shown = (liveAgents: string[], odooNote: string | null, data = "server", websiteNote: string | null = "Simulated: nothing was changed on your website.") => {
   cleanup();
-  render(<PublishedAlert info={{ data, agents: "partly", liveAgents } as unknown as ApiInfo} odooNote={odooNote} />);
+  render(<PublishedAlert info={{ data, agents: "partly", liveAgents } as unknown as ApiInfo} odooNote={odooNote} websiteNote={websiteNote} />);
   return screen.getByRole("status").textContent;
 };
 
@@ -19,6 +19,9 @@ describe("what a finished product says", () => {
     expect(shown(["catalog"], "Created in Odoo as NFC-PLO-002.")).toMatch(/^This product is in Odoo, but not on your website/);
     // Made before Odoo was switched on.
     expect(shown(["catalog"], "Simulated: nothing was written to Odoo.")).toMatch(/trial run/);
-    expect(shown(["catalog", "publisher"], "Created in Odoo as NFC-PLO-002.")).toMatch(/^This product is live on your website/);
+    expect(shown(["catalog", "publisher"], "Created in Odoo as NFC-PLO-002.", "server", "Published on your website.")).toMatch(/^This product is live on your website/);
+    // Finished before the website was switched on.
+    expect(shown(["catalog", "publisher"], "Created in Odoo as NFC-PLO-002.")).toMatch(/^This product is in Odoo, but not on your website/);
+    expect(shown(["catalog", "publisher"], "Created in Odoo as NFC-PLO-002.", "server", null)).toMatch(/not on your website/);
   });
 });

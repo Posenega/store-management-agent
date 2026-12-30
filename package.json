@@ -8,6 +8,7 @@
     "dev": "npm --prefix client run dev",
     "dev:full": "node scripts/dev.mjs memory",
     "dev:odoo": "node scripts/dev.mjs odoo",
+    "dev:shop": "node scripts/dev.mjs shop",
     "dev:mongo": "node scripts/dev.mjs mongo",
     "build": "npm --prefix client run build",
     "typecheck": "npm --prefix client run typecheck && npm --prefix server run typecheck",
