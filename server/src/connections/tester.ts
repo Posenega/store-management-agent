@@ -6,9 +6,10 @@
 // with Odoo 19 and later (JSON-2 API) and with older ones (JSON-RPC API), and
 // records which one it found.
 
-import type { ConnectionInput } from "../../../shared/domain";
+import type { ConnectionInput, WooConnectionInput } from "../../../shared/domain";
 import { createOdooClient } from "./odooClient";
 import { OdooBusyError, odooRequest } from "./odooRequest";
+import { decodeName } from "./websiteClient";
 import { parseStoreAddress, safeRequest, UnsafeAddressError, type SafeFetchOptions, type SafeResponse } from "./safeFetch";
 
 export interface ConnectionOutcome {
@@ -39,10 +40,13 @@ function parseJson(response: SafeResponse): unknown {
   }
 }
 
-async function testWooCommerce(values: { address: string; consumerKey: string; consumerSecret: string }, options: SafeFetchOptions): Promise<ConnectionOutcome> {
+/** What a WordPress user must be allowed to do for a page to be published whole, icons and photos included. */
+const WP_RIGHTS = ["edit_products", "publish_products", "upload_files", "unfiltered_html"];
+
+async function testWooCommerce(values: WooConnectionInput, options: SafeFetchOptions): Promise<ConnectionOutcome> {
   const base = parseStoreAddress(values.address, options);
   const authorization = `Basic ${Buffer.from(`${values.consumerKey}:${values.consumerSecret}`).toString("base64")}`;
-  const get = (path: string) => safeRequest(new URL(`${base.href.replace(/\/$/, "")}${path}`), { method: "GET", headers: { authorization, accept: "application/json", "user-agent": USER_AGENT } }, options);
+  const get = (path: string, as = authorization) => safeRequest(new URL(`${base.href.replace(/\/$/, "")}${path}`), { method: "GET", headers: { authorization: as, accept: "application/json", "user-agent": USER_AGENT } }, options);
 
   const response = await get("/wp-json/wc/v3/products?per_page=1");
   if (response.status === 401 || response.status === 403) {
@@ -58,6 +62,19 @@ async function testWooCommerce(values: { address: string; consumerKey: string; c
     return { ok: false, message: `WooCommerce answered in a way we did not expect (status ${response.status}). Check the address is your store's home address.` };
   }
 
+  // The application password, which writes the page itself. What its user may do is asked, not tried.
+  const me = await get("/wp-json/wp/v2/users/me?context=edit&_fields=id,capabilities", `Basic ${Buffer.from(`${values.wpUser}:${values.wpPassword}`).toString("base64")}`);
+  if (me.status === 401 || me.status === 403) {
+    return { ok: false, message: "The WooCommerce key works, but WordPress refused the username or the application password. Check both. It has to be an application password, not the one you sign in with." };
+  }
+  const rights = (parseJson(me) as { capabilities?: Record<string, unknown> } | undefined)?.capabilities;
+  if (me.status !== 200 || typeof rights !== "object" || rights === null) {
+    return { ok: false, message: `WordPress answered in a way we did not expect (status ${me.status}). Check that no security plugin blocks its REST API.` };
+  }
+  if (WP_RIGHTS.some((right) => rights[right] !== true)) {
+    return { ok: false, message: "That WordPress user may not publish products with photos. Use a user who is an Administrator or a Shop manager." };
+  }
+
   // The shop's categories, so the client can pick one at page confirmation. If this fails the connection still stands.
   let categories: string[] | undefined;
   try {
@@ -66,6 +83,8 @@ async function testWooCommerce(values: { address: string; consumerKey: string; c
       categories = listed
         .map((item) => (typeof item === "object" && item !== null ? (item as { name?: unknown }).name : undefined))
         .filter((name): name is string => typeof name === "string" && name.trim() !== "" && name !== "Uncategorized")
+        // WordPress returns "Pillows &amp; Sleep Support".
+        .map(decodeName)
         .slice(0, 200);
     }
   } catch {
@@ -186,13 +205,25 @@ export function createLiveTester(options: SafeFetchOptions): ConnectionTester {
   };
 }
 
+/** Whether the WordPress at this address says this is its own address. A copy still set up as the live site says the live one. */
+async function isItsOwnSite(address: string, options: SafeFetchOptions): Promise<boolean> {
+  try {
+    const base = parseStoreAddress(address, options);
+    const about = parseJson(await safeRequest(new URL(`${base.href.replace(/\/$/, "")}/wp-json/?_fields=home,url`), { method: "GET", headers: { accept: "application/json", "user-agent": USER_AGENT } }, options)) as { home?: unknown; url?: unknown } | undefined;
+    return [about?.home, about?.url].every((value) => typeof value === "string" && URL.canParse(value) && new URL(value).host === base.host);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * For trying the app against a test copy of an Odoo: only that one Odoo can be
  * connected, and only while Odoo itself says it is a test copy. Odoo marks the
  * copies it makes and switches off their webhooks, mail and scheduled jobs, so
- * what is made there reaches nobody. The website is simulated.
+ * what is made there reaches nobody. The website is simulated, unless a test
+ * copy of one is given: then only that one can be connected.
  */
-export function createTestCopyTester(only: { address: string; database: string }, options: SafeFetchOptions): ConnectionTester {
+export function createTestCopyTester(only: { address: string; database: string }, options: SafeFetchOptions, website: { address: string } | null = null): ConnectionTester {
   const live = createLiveTester(options);
   const simulated = createSimulatedTester();
   const same = (a: string, b: string) => {
@@ -204,7 +235,12 @@ export function createTestCopyTester(only: { address: string; database: string }
   };
   return {
     async test(input) {
-      if (input.system !== "odoo") return simulated.test(input);
+      if (input.system !== "odoo") {
+        if (!website) return simulated.test(input);
+        if (!same(input.values.address, website.address)) return { ok: false, message: "This server only connects to the test copy of the website it was started with." };
+        const outcome = await live.test(input);
+        return outcome.ok && !(await isItsOwnSite(input.values.address, options)) ? { ok: false, message: "This website does not say it is the test copy: it gives another address as its own. Nothing is written to it." } : outcome;
+      }
       const { address, database, apiKey, login } = input.values;
       if (!same(address, only.address) || database !== only.database) return { ok: false, message: "This server only connects to the test copy of Odoo it was started with." };
       const outcome = await live.test(input);

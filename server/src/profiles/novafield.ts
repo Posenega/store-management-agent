@@ -2,6 +2,7 @@
 // skill. The SKU letters are the ones in use in Novafield's Odoo (read on
 // 2026-12-22), plus the two the skill reserves (WCH and SHC).
 
+import { NOVAFIELD_SHOP } from "./novafieldShop";
 import type { ClientProfile } from "./types";
 
 export const NOVAFIELD: ClientProfile = {
@@ -55,4 +56,5 @@ export const NOVAFIELD: ClientProfile = {
     ],
   },
   search: { titleEnding: " | Novafield Lebanon", descriptionEnding: "Available in Lebanon." },
+  shop: NOVAFIELD_SHOP,
 };

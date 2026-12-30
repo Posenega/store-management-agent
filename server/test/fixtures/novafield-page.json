@@ -1,0 +1,199 @@
+{
+ "about": "A page with every kind of block, and what the founder's nova-product-page skill (build_page.py) makes of it. The stylesheet is left out: CSS stands for it.",
+ "page": {
+  "slug": "test-rail",
+  "category": "Bathroom Safety",
+  "tags": [
+   "a",
+   "b",
+   "c"
+  ],
+  "shortDescription": {
+   "tagline": "Steady & simple.",
+   "text": "A rail with <strong>150 kg</strong> capacity.",
+   "bullets": [
+    "<strong>Strong:</strong> steel",
+    "<strong>Light</strong> &amp; foldable"
+   ]
+  },
+  "description": [
+   {
+    "type": "h2",
+    "text": "Steady & simple"
+   },
+   {
+    "type": "lead",
+    "html": [
+     "First <em>line</em>.",
+     "Second line."
+    ]
+   },
+   {
+    "type": "h3",
+    "text": "Key features"
+   },
+   {
+    "type": "cards",
+    "items": [
+     {
+      "icon": "shield-check",
+      "title": "Safe < strong",
+      "html": "Holds <strong>150 kg</strong>."
+     },
+     {
+      "icon": "fold",
+      "title": "Folds",
+      "html": "Flat."
+     }
+    ]
+   },
+   {
+    "type": "panels",
+    "items": [
+     {
+      "icon": "height",
+      "title": "Height",
+      "html": "Set it.",
+      "steps": [
+       "Press",
+       "Pull"
+      ],
+      "checks": [
+       "Click heard"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "panels",
+    "wide": true,
+    "items": [
+     {
+      "icon": "lock",
+      "title": "Lock",
+      "html": "Locks."
+     }
+    ]
+   },
+   {
+    "type": "checks",
+    "items": [
+     "Older people",
+     "After surgery"
+    ]
+   },
+   {
+    "type": "h3",
+    "text": "Good to know"
+   },
+   {
+    "type": "p",
+    "html": "Text."
+   },
+   {
+    "type": "faq",
+    "items": [
+     {
+      "q": "Is it heavy?",
+      "a": "No, <strong>2 kg</strong>."
+     }
+    ]
+   },
+   {
+    "type": "note",
+    "html": "Ask a professional."
+   },
+   {
+    "type": "foot",
+    "text": "Novafield Care Solutions."
+   }
+  ],
+  "tabs": [
+   {
+    "title": "Specifications",
+    "blocks": [
+     {
+      "type": "spec",
+      "rows": [
+       [
+        "Brand",
+        "Novafield Care Solutions"
+       ],
+       [
+        "Size",
+        "60 × 40 cm"
+       ]
+      ]
+     },
+     {
+      "type": "box",
+      "items": [
+       {
+        "qty": 2,
+        "html": "Rails"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Care & Safety",
+    "blocks": [
+     {
+      "type": "spec",
+      "head": [
+       "Part",
+       "Care"
+      ],
+      "rows": [
+       [
+        "Frame",
+        "Wipe"
+       ]
+      ]
+     },
+     {
+      "type": "steps",
+      "items": [
+       "Dry it"
+      ]
+     },
+     {
+      "type": "checks",
+      "items": [
+       "Check screws"
+      ]
+     },
+     {
+      "type": "warn",
+      "items": [
+       "<strong>Do not</strong> exceed 150 kg"
+      ]
+     },
+     {
+      "type": "warn",
+      "title": "Also",
+      "items": [
+       "Keep dry"
+      ]
+     }
+    ]
+   }
+  ],
+  "seo": {
+   "title": "x",
+   "description": "y",
+   "focusKeywords": [
+    "a",
+    "b",
+    "c"
+   ]
+  }
+ },
+ "description": "<div class=\"nfc\"><style>CSS</style><h2>Steady &amp; simple</h2><div class=\"nfc-lead\"><p>First <em>line</em>.</p><p>Second line.</p></div><h3>Key features</h3><div class=\"nfc-grid\"><div class=\"nfc-card\"><div class=\"nfc-ic\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4\"/></svg></div><h4>Safe &lt; strong</h4><p>Holds <strong>150 kg</strong>.</p></div><div class=\"nfc-card\"><div class=\"nfc-ic\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 18h16M9 10l3 3 3-3M9 14l3-3 3 3\"/></svg></div><h4>Folds</h4><p>Flat.</p></div></div><div class=\"nfc-three\"><div class=\"nfc-base\"><div class=\"nfc-base-h\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4\"/></svg><h3>Height</h3></div><div class=\"nfc-base-b\"><p>Set it.</p><ol class=\"nfc-steps\"><li>Press</li><li>Pull</li></ol><ul class=\"nfc-check\"><li>Click heard</li></ul></div></div></div><div class=\"nfc-two\"><div class=\"nfc-base\"><div class=\"nfc-base-h\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3\"/></svg><h3>Lock</h3></div><div class=\"nfc-base-b\"><p>Locks.</p></div></div></div><ul class=\"nfc-check\"><li>Older people</li><li>After surgery</li></ul><h3 class=\"nfc-gap\">Good to know</h3><p>Text.</p><details><summary>Is it heavy?</summary><p>No, <strong>2 kg</strong>.</p></details><div class=\"nfc-note nfc-gap\"><p>Ask a professional.</p></div><p class=\"nfc-foot\">Novafield Care Solutions.</p></div>",
+ "shortDescription": "<p><strong>Steady &amp; simple.</strong> A rail with <strong>150 kg</strong> capacity.</p><ul><li><strong>Strong:</strong> steel</li><li><strong>Light</strong> &amp; foldable</li></ul>",
+ "tabs": [
+  "<div class=\"nfc\"><table class=\"nfc-spec\"><thead><tr><th scope=\"col\">Specification</th><th scope=\"col\">Details</th></tr></thead><tbody><tr><th scope=\"row\">Brand</th><td>Novafield Care Solutions</td></tr><tr><th scope=\"row\">Size</th><td>60 × 40 cm</td></tr></tbody></table><div class=\"nfc-gap\"><h3>What is in the box</h3><div class=\"nfc-box\"><div class=\"nfc-item\"><div class=\"nfc-qty\">2</div><div>Rails</div></div></div></div></div>",
+  "<div class=\"nfc\"><table class=\"nfc-spec\"><thead><tr><th scope=\"col\">Part</th><th scope=\"col\">Care</th></tr></thead><tbody><tr><th scope=\"row\">Frame</th><td>Wipe</td></tr></tbody></table><ol class=\"nfc-steps\"><li>Dry it</li></ol><ul class=\"nfc-check\"><li>Check screws</li></ul><div class=\"nfc-warn nfc-gap\"><h3><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3 2 20h20zM12 10v4M12 17v.5\"/></svg>Safety</h3><ul><li><strong>Do not</strong> exceed 150 kg</li></ul></div><div class=\"nfc-warn nfc-gap\"><h3><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3 2 20h20zM12 10v4M12 17v.5\"/></svg>Also</h3><ul><li>Keep dry</li></ul></div></div>"
+ ]
+}

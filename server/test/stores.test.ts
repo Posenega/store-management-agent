@@ -81,7 +81,7 @@ describe("connecting Odoo and WooCommerce", () => {
   it("leaves a working connection alone when a later test fails", async () => {
     const { browser, tenantId } = await server.addClient("owner@example.test");
     const before = (await server.store.tenants.get(tenantId))!.connections.woocommerce;
-    const refused = (await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: "https://fail.example.test", consumerKey: "ck_new", consumerSecret: "cs_new" } }).expect(200)).body;
+    const refused = (await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: "https://fail.example.test", consumerKey: "ck_new", consumerSecret: "cs_new", wpUser: "owner", wpPassword: "app pass" } }).expect(200)).body;
     expect(refused.ok).toBe(false);
     expect((await server.store.tenants.get(tenantId))!.connections.woocommerce).toEqual(before);
   });
@@ -127,7 +127,12 @@ describe("the real connection tests, against stand-in stores on this machine", (
         return json(200, [{ id: 1, name: "A product" }]);
       }
       if (url.pathname === "/shop/wp-json/wc/v3/products/categories") {
-        return json(200, [{ name: "Mobility" }, { name: "Uncategorized" }, { name: "Bathroom Safety" }]);
+        return json(200, [{ name: "Mobility" }, { name: "Uncategorized" }, { name: "Bathroom &amp; Safety" }]);
+      }
+      if (url.pathname === "/shop/wp-json/wp/v2/users/me") {
+        if (wooSecret !== "app pass" || wooKey === "stranger") return json(401, { code: "incorrect_password" });
+        if (wooKey === "blocked") return json(200, "<html>");
+        return json(200, { id: 1, capabilities: { edit_products: true, publish_products: true, upload_files: true, unfiltered_html: wooKey === "owner" } });
       }
       if (url.pathname === "/odoo/json/2/product.template/search_count") {
         await readBody(req);
@@ -165,17 +170,20 @@ describe("the real connection tests, against stand-in stores on this machine", (
   const local = createLiveTester({ allowPrivateHosts: true, timeoutMs: 3000 });
 
   it("connects WooCommerce with a working key and reads its categories", async () => {
-    const outcome = await local.test({ system: "woocommerce", values: { address: `${base}/shop/`, consumerKey: "ck_good", consumerSecret: "cs_good" } });
-    expect(outcome).toEqual({ ok: true, message: "WooCommerce is connected.", address: `${base}/shop`, categories: ["Mobility", "Bathroom Safety"] });
+    const outcome = await local.test({ system: "woocommerce", values: { address: `${base}/shop/`, consumerKey: "ck_good", consumerSecret: "cs_good", wpUser: "owner", wpPassword: "app pass" } });
+    expect(outcome).toEqual({ ok: true, message: "WooCommerce is connected.", address: `${base}/shop`, categories: ["Mobility", "Bathroom & Safety"] });
   });
 
   it("explains a refused WooCommerce key, a site without WooCommerce, a redirect and a wrong address", async () => {
-    const woo = (path: string, consumerKey = "ck_good") => local.test({ system: "woocommerce", values: { address: `${base}${path}`, consumerKey, consumerSecret: "cs_good" } });
+    const woo = (path: string, consumerKey = "ck_good", wpUser = "owner") => local.test({ system: "woocommerce", values: { address: `${base}${path}`, consumerKey, consumerSecret: "cs_good", wpUser, wpPassword: "app pass" } });
     expect((await woo("/shop", "ck_wrong")).message).toMatch(/WooCommerce refused these details/);
+    expect((await woo("/shop", "ck_good", "stranger")).message).toMatch(/WordPress refused the username or the application password/);
+    expect((await woo("/shop", "ck_good", "blocked")).message).toMatch(/WordPress answered in a way we did not expect/);
+    expect((await woo("/shop", "ck_good", "author")).message).toMatch(/may not publish products with photos/);
     expect((await woo("/no-shop")).message).toMatch(/not WooCommerce/);
     expect((await woo("/moved")).message).toMatch(/sends visitors somewhere else/);
     expect((await woo("/blog")).message).toMatch(/did not expect/);
-    expect((await local.test({ system: "woocommerce", values: { address: "http://127.0.0.1:1", consumerKey: "a", consumerSecret: "b" } })).message).toMatch(/could not reach WooCommerce/);
+    expect((await local.test({ system: "woocommerce", values: { address: "http://127.0.0.1:1", consumerKey: "a", consumerSecret: "b", wpUser: "owner", wpPassword: "app pass" } })).message).toMatch(/could not reach WooCommerce/);
   });
 
   it("connects Odoo 19 with a working key, and explains a refused key and a wrong database", async () => {
@@ -234,7 +242,7 @@ describe("the real connection tests, against stand-in stores on this machine", (
     const strict = createLiveTester({ allowPrivateHosts: false });
     const count = seen.length;
     for (const address of [`${base}/shop`, "https://127.0.0.1/shop", "https://localhost", "https://10.0.0.5", "https://169.254.169.254", "https://[::1]", "https://192.168.1.10:8443", "https://[::ffff:10.0.0.1]", "https://0x7f.1", "https://2130706433", "ftp://example.com", "not an address", "https://user:pass@example.com"]) {
-      const outcome = await strict.test({ system: "woocommerce", values: { address, consumerKey: "ck_good", consumerSecret: "cs_good" } });
+      const outcome = await strict.test({ system: "woocommerce", values: { address, consumerKey: "ck_good", consumerSecret: "cs_good", wpUser: "owner", wpPassword: "app pass" } });
       expect(outcome.ok, address).toBe(false);
     }
     expect(seen.length).toBe(count);

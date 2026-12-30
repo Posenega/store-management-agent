@@ -111,7 +111,7 @@ export function createSimulatedAgents(stepMs: number): Agents {
 
     async publisher({ job }) {
       await pause(stepMs / 2);
-      return { wooId: 1800 + numberFrom(`woo:${job.jobId}`, 9000) };
+      return { wooId: 1800 + numberFrom(`woo:${job.jobId}`, 9000), note: "Simulated: nothing was changed on your website." };
     },
   };
 }

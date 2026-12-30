@@ -14,10 +14,10 @@ const { ctx, orchestrator } = await createRuntime(config).catch((error: unknown)
 });
 for (const warning of config.warnings) ctx.logger.warn(warning);
 const providers = ctx.models.all();
-if (providers.length === 0) ctx.logger.warn("No AI model key is set, so every agent is simulated. See server/.env.example to switch one on.");
-else ctx.logger.info(`Reading product files is real. Models: ${providers.map((provider) => `${provider.label} (${provider.model})`).join(", ")}. Default: ${ctx.models.describe(null).using?.label}. The other agents are simulated.`);
+if (providers.length === 0) ctx.logger.warn("No AI model key is set, so the agents that use AI are simulated. See server/.env.example to switch one on.");
+else ctx.logger.info(`Reading product files is real. Models: ${providers.map((provider) => `${provider.label} (${provider.model})`).join(", ")}. Default: ${ctx.models.describe(null).using?.label}.`);
 if (config.dataStore === "memory") ctx.logger.warn("DATA_STORE is memory. Everything is forgotten when the server stops.");
-ctx.logger.info(`${config.odooWrites ? "Confirmed products are created in Odoo." : "No Odoo is contacted by a job."} Images, the quality check and the website are simulated.`);
+ctx.logger.info(`${config.odooWrites ? "Confirmed products are created in Odoo." : "No Odoo is contacted by a job."} ${config.websiteWrites ? "Confirmed products are published on the website. Images and the quality check are" : "Images, the quality check and the website are"} simulated.`);
 
 if (config.demoAccounts) {
   await seedDemo(ctx);

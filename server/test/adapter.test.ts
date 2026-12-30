@@ -81,7 +81,7 @@ describe("the web app's client against the server", () => {
     expect((await refusal(api.completeSetup())).message).toMatch(/Connect Odoo and WooCommerce/);
     expect(await api.connect({ system: "odoo", values: { address: "https://fail.example.test", database: "main", apiKey: "k" } })).toMatchObject({ ok: false });
     expect(await api.connect({ system: "odoo", values: { address: "https://odoo.example.test", database: "main", apiKey: "k" } })).toMatchObject({ ok: true });
-    expect(await api.connect({ system: "woocommerce", values: { address: "https://shop.example.test", consumerKey: "ck", consumerSecret: "cs" } })).toMatchObject({ ok: true });
+    expect(await api.connect({ system: "woocommerce", values: { address: "https://shop.example.test", consumerKey: "ck", consumerSecret: "cs", wpUser: "owner", wpPassword: "app pass" } })).toMatchObject({ ok: true });
     expect((await api.getStore()).connections).toEqual({ odoo: "connected", woocommerce: "connected" });
     expect((await api.completeSetup()).setupComplete).toBe(true);
     expect((await api.requestSetupHelp("A note")).setupHelpRequested).toBe(true);

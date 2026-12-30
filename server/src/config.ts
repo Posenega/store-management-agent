@@ -24,13 +24,20 @@ const schema = z.object({
   ALLOW_PRIVATE_HOSTS: flag,
   SIMULATE_CONNECTIONS: flag,
   ODOO_WRITES: flag,
+  WEBSITE_WRITES: flag,
   DEMO_ACCOUNTS: flag,
   DEMO_TEST_ODOO: flag,
+  DEMO_TEST_WEBSITE: flag,
   DEMO_PROFILE: z.string().optional(),
   ODOO_TEST_ADDRESS: z.string().optional(),
   ODOO_TEST_DATABASE: z.string().optional(),
   ODOO_TEST_KEY: z.string().optional(),
   ODOO_TEST_LOGIN: z.string().optional(),
+  WEBSITE_TEST_ADDRESS: z.string().optional(),
+  WEBSITE_TEST_KEY: z.string().optional(),
+  WEBSITE_TEST_SECRET: z.string().optional(),
+  WEBSITE_TEST_USER: z.string().optional(),
+  WEBSITE_TEST_PASSWORD: z.string().optional(),
   WORKERS: z.coerce.number().int().min(0).max(16).default(2),
   // One key per model provider. A provider with a key is switched on.
   ANTHROPIC_API_KEY: z.string().optional(),
@@ -84,6 +91,14 @@ export interface DemoOdoo {
   login?: string;
 }
 
+export interface DemoWebsite {
+  address: string;
+  consumerKey: string;
+  consumerSecret: string;
+  wpUser: string;
+  wpPassword: string;
+}
+
 /** An address that says it is not the live one, such as your-company-test.odoo.com. */
 const TEST_HOST = /(^|[-.])(test|testing|staging|sandbox)([-.]|$)/i;
 
@@ -96,6 +111,17 @@ function loadDemoOdoo(parsed: z.infer<typeof schema>): DemoOdoo | null {
   const host = URL.canParse(address) ? new URL(address).hostname : "";
   if (!TEST_HOST.test(host)) throw new Error(`ODOO_TEST_ADDRESS (${host || "not an address"}) does not look like a test copy: its name should contain "test", "staging" or "sandbox". Nothing was connected.`);
   return { address, database, apiKey, ...(login ? { login } : {}) };
+}
+
+/** The test copy of a website the sample store publishes to, or an error that says what is missing. */
+function loadDemoWebsite(parsed: z.infer<typeof schema>): DemoWebsite | null {
+  if (!parsed.DEMO_TEST_WEBSITE) return null;
+  if (!parsed.DEMO_TEST_ODOO || !parsed.WEBSITE_WRITES) throw new Error("DEMO_TEST_WEBSITE only works together with DEMO_TEST_ODOO and WEBSITE_WRITES. Start it with: npm run dev:shop");
+  const [address, consumerKey, consumerSecret, wpUser, wpPassword] = [parsed.WEBSITE_TEST_ADDRESS, parsed.WEBSITE_TEST_KEY, parsed.WEBSITE_TEST_SECRET, parsed.WEBSITE_TEST_USER, parsed.WEBSITE_TEST_PASSWORD].map((value) => value?.trim() ?? "");
+  if (!address || !consumerKey || !consumerSecret || !wpUser || !wpPassword) throw new Error("Set WEBSITE_TEST_ADDRESS, WEBSITE_TEST_KEY, WEBSITE_TEST_SECRET, WEBSITE_TEST_USER and WEBSITE_TEST_PASSWORD in server/.env first (see server/.env.example).");
+  const host = URL.canParse(address) ? new URL(address).hostname : "";
+  if (!TEST_HOST.test(host)) throw new Error(`WEBSITE_TEST_ADDRESS (${host || "not an address"}) does not look like a test copy: its name should contain "test", "staging" or "sandbox". Nothing was connected.`);
+  return { address, consumerKey, consumerSecret, wpUser, wpPassword };
 }
 
 export interface Config {
@@ -119,6 +145,11 @@ export interface Config {
    * connected.
    */
   odooWrites: boolean;
+  /**
+   * Off: the Publisher is simulated and no client's website is ever changed.
+   * On: confirmed products are published on the website each store connected.
+   */
+  websiteWrites: boolean;
   /** A developer's machine only: creates sample accounts with a known password at start. */
   demoAccounts: boolean;
   /**
@@ -126,6 +157,8 @@ export interface Config {
    * of an Odoo, and the server connects to no other. Holds a key: never log it.
    */
   demoOdoo: DemoOdoo | null;
+  /** The same for a test copy of a website. Without it, a server on a test Odoo simulates the website. Holds keys: never log it. */
+  demoWebsite: DemoWebsite | null;
   /** The client profile the sample store starts with. */
   demoProfile: string | null;
   /** How many jobs this process moves forward at once. Zero means it only serves the API. */
@@ -169,6 +202,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (parsed.SIMULATE_CONNECTIONS) warnings.push("SIMULATE_CONNECTIONS is on. Connection tests pass without contacting any store.");
   if (parsed.ODOO_WRITES && parsed.SIMULATE_CONNECTIONS) throw new Error("ODOO_WRITES cannot be on together with SIMULATE_CONNECTIONS: a simulated connection has no real Odoo behind it.");
   if (parsed.ODOO_WRITES) warnings.push("ODOO_WRITES is on. Confirmed products are created in the Odoo each store connected.");
+  // The product has to be in Odoo first: that is where its SKU, price and stock come from.
+  if (parsed.WEBSITE_WRITES && !parsed.ODOO_WRITES) throw new Error("WEBSITE_WRITES needs ODOO_WRITES: a product is created in Odoo before it is published.");
+  if (parsed.WEBSITE_WRITES && parsed.DEMO_ACCOUNTS && !parsed.DEMO_TEST_WEBSITE) throw new Error("WEBSITE_WRITES with sample accounts only works on a test copy of a website. Start it with: npm run dev:shop");
+  if (parsed.WEBSITE_WRITES) warnings.push("WEBSITE_WRITES is on. Confirmed products are published on the website each store connected.");
   if (parsed.ALLOW_PRIVATE_HOSTS && production) warnings.push("ALLOW_PRIVATE_HOSTS is on in production. Connection tests can reach this server's own network.");
 
   return {
@@ -184,8 +221,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowPrivateHosts: parsed.ALLOW_PRIVATE_HOSTS,
     simulateConnections: parsed.SIMULATE_CONNECTIONS,
     odooWrites: parsed.ODOO_WRITES,
+    websiteWrites: parsed.WEBSITE_WRITES,
     demoAccounts: parsed.DEMO_ACCOUNTS,
     demoOdoo: loadDemoOdoo(parsed),
+    demoWebsite: loadDemoWebsite(parsed),
     demoProfile: parsed.DEMO_PROFILE?.trim() || null,
     workers: parsed.WORKERS,
     ai: loadAi(parsed),

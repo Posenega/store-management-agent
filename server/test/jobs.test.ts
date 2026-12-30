@@ -264,7 +264,7 @@ describe("publishing", () => {
     expect(last).toMatchObject({ agent: "catalog", status: "failed", attempt: 1, error: expect.stringContaining("not connected") });
 
     await browser.post("/api/store/connections").send({ system: "odoo", values: { address: "https://odoo.example.test", database: "main", apiKey: "k" } }).expect(200);
-    await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: "https://shop.example.test", consumerKey: "ck", consumerSecret: "cs" } }).expect(200);
+    await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: "https://shop.example.test", consumerKey: "ck", consumerSecret: "cs", wpUser: "owner", wpPassword: "app pass" } }).expect(200);
     const retried: Job = (await browser.post(`/api/jobs/${id}/retry`).expect(200)).body;
     expect(retried).toMatchObject({ status: "publishing", failure: null });
     await server.orchestrator.drain();

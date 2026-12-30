@@ -92,6 +92,17 @@ export interface CatalogResult {
   warning?: string;
 }
 
+export interface PublisherResult {
+  /** The product's id in the shop. */
+  wooId: number;
+  /** Where the published product can be seen. Left out when nothing was really published. */
+  url?: string;
+  /** What was done, in plain sentences. Kept on the record of the run. */
+  note?: string;
+  /** Something the client should look into. Shown to them, and kept on the run. */
+  warning?: string;
+}
+
 export interface Agents {
   intake(input: { job: JobRecord; store: TenantRecord; productFile: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<IntakeResult>;
   /** Writes the page. `note` is the client's (or QA's) request when this is a rewrite. */
@@ -101,8 +112,8 @@ export interface Agents {
   qa(input: { job: JobRecord }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;
   /** Creates or updates the product in Odoo. Must find an existing product by SKU, so running it twice is harmless. */
   catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<CatalogResult | CatalogQuestion>;
-  /** Fills the store draft and publishes. Plain code, not a model. */
-  publisher(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<{ wooId: number }>;
+  /** Fills the store draft and publishes. Plain code, not a model. `assets` are the stored files of the job's photos and images. */
+  publisher(input: { job: JobRecord; store: TenantRecord; assets: AssetRecord[] }, meter: Meter, signal?: AbortSignal): Promise<PublisherResult>;
 }
 
 export const AGENT_STEP: Record<Exclude<AgentName, "orchestrator">, string> = {

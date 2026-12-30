@@ -18,6 +18,7 @@ export function createLogger(env: "development" | "test" | "production") {
         "*.apiKey",
         "*.consumerKey",
         "*.consumerSecret",
+        "*.wpPassword",
         "*.secret",
         "*.passwordHash",
       ],

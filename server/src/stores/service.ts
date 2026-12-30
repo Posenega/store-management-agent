@@ -66,7 +66,7 @@ export async function updateProfile(ctx: Context, tenantId: string, profile: { n
 
 const REQUIRED: Record<ConnectedSystem, string[]> = {
   odoo: ["address", "database", "apiKey"],
-  woocommerce: ["address", "consumerKey", "consumerSecret"],
+  woocommerce: ["address", "consumerKey", "consumerSecret", "wpUser", "wpPassword"],
 };
 
 /**

@@ -39,6 +39,7 @@ export function simulationNote(info: ApiInfo | null): { label: string; detail: s
       info.liveAgents.includes("intake") ? "your file is really read" : "",
       info.liveAgents.includes("content") ? "the page is really written" : "",
       info.liveAgents.includes("catalog") ? "the product is really created in Odoo" : "",
+      info.liveAgents.includes("publisher") ? "the product is really published on the website" : "",
     ].filter(Boolean);
     const pretend = [
       info.liveAgents.includes("intake") ? "" : "reading the file",
@@ -46,7 +47,7 @@ export function simulationNote(info: ApiInfo | null): { label: string; detail: s
       "the images",
       "the checks",
       info.liveAgents.includes("catalog") ? "" : "Odoo",
-      "the website",
+      info.liveAgents.includes("publisher") ? "" : "the website",
     ].filter(Boolean);
     const sentence = real.join(real.length > 2 ? ", " : " and ").replace(/, ([^,]*)$/, " and $1");
     const detail = `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}. Still simulated: ${pretend.join(", ")}.`;

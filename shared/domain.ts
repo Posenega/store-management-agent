@@ -82,6 +82,10 @@ export interface WooConnectionInput {
   address: string;
   consumerKey: string;
   consumerSecret: string;
+  /** The WordPress user the application password belongs to. */
+  wpUser: string;
+  /** A WordPress application password. The page's text and photos are written with it. */
+  wpPassword: string;
 }
 
 export type ConnectionInput =

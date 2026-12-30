@@ -14,6 +14,7 @@ import { Card } from "../components/ui/Card";
 import { ErrorState, LoadingState } from "../components/ui/States";
 import { OdooResult } from "../components/product/OdooResult";
 import { PublishedAlert } from "../components/product/PublishedAlert";
+import { WebsiteResult } from "../components/product/WebsiteResult";
 import { useApiInfo } from "../hooks/useApiInfo";
 import { useActivity } from "../hooks/useActivity";
 import { useAsync } from "../hooks/useAsync";
@@ -85,11 +86,14 @@ export function ProductPage() {
         {job.status === "awaiting-page-confirmation" && job.page && <PageConfirmation job={job} categories={categories} onJob={setJob} />}
         {job.status === "awaiting-image-confirmation" && <ImageConfirmation job={job} onJob={setJob} />}
         {job.status === "failed" && <Failed job={job} onJob={setJob} />}
-        {job.status === "live" && <Live job={job} odooRun={runs.find((run) => run.agent === "catalog" && run.status === "succeeded" && run.note) ?? null} />}
+        {job.status === "live" && <Live job={job} odooRun={lastNoted(runs, "catalog")} websiteRun={lastNoted(runs, "publisher")} />}
       </div>
     </>
   );
 }
+
+/** The newest finished run of an agent that says what it did. */
+const lastNoted = (runs: AgentRun[], agent: AgentRun["agent"]) => runs.find((run) => run.agent === agent && run.status === "succeeded" && run.note) ?? null;
 
 function Failed({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -124,12 +128,13 @@ function Failed({ job, onJob }: { job: Job; onJob: (job: Job) => void }) {
   );
 }
 
-function Live({ job, odooRun }: { job: Job; odooRun: AgentRun | null }) {
+function Live({ job, odooRun, websiteRun }: { job: Job; odooRun: AgentRun | null; websiteRun: AgentRun | null }) {
   const images = [...job.images].sort((a, b) => a.position - b.position);
   return (
     <>
-      <PublishedAlert info={useApiInfo()} odooNote={odooRun?.note ?? null} />
+      <PublishedAlert info={useApiInfo()} odooNote={odooRun?.note ?? null} websiteNote={websiteRun?.note ?? null} />
       {odooRun && <OdooResult run={odooRun} />}
+      {websiteRun && <WebsiteResult run={websiteRun} url={job.websiteUrl ?? null} />}
       {images.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {images.map((image) => (

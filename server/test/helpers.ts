@@ -30,6 +30,8 @@ export interface TestServerOptions {
   tester?: ConnectionTester;
   /** Set to make the Catalog agent the real one, talking to whatever Odoo each store connected. */
   odoo?: AgentSettings["odoo"];
+  /** Set to make the Publisher the real one, writing to whatever website each store connected. */
+  website?: AgentSettings["website"];
   orchestrator?: Partial<OrchestratorOptions>;
   config?: Partial<Config>;
 }
@@ -54,7 +56,7 @@ export async function createTestServer(options: TestServerOptions = {}) {
   const files = createDiskStorage(storageDir);
   const logger = createLogger("test");
   const models = createModelRegistry({ providers: {}, defaultProvider: null }, options.models ?? []);
-  const agents: Agents = { ...createAgents({ models, files, logger, simulatedStepMs: 0, odoo: options.odoo }), ...options.agents };
+  const agents: Agents = { ...createAgents({ models, files, logger, simulatedStepMs: 0, odoo: options.odoo, website: options.website }), ...options.agents };
   const orchestrator = createOrchestrator({ store, files, agents, logger, now }, options.orchestrator);
   const ctx: Context = { config, store, files, logger, tester: options.tester ?? createSimulatedTester(), models, queue: orchestrator, now };
   const app = createApp(ctx);
@@ -67,7 +69,7 @@ export async function createTestServer(options: TestServerOptions = {}) {
     await browser.post(`/api/invites/${token}/accept`).send({ password: PASSWORD }).expect(200);
     if (setup.connected ?? true) {
       await browser.post("/api/store/connections").send({ system: "odoo", values: { address: "https://odoo.example.test", database: "main", apiKey: "odoo-key-123" } }).expect(200);
-      await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: "https://shop.example.test", consumerKey: "ck_123", consumerSecret: "cs_456" } }).expect(200);
+      await browser.post("/api/store/connections").send({ system: "woocommerce", values: { address: "https://shop.example.test", consumerKey: "ck_123", consumerSecret: "cs_456", wpUser: "owner", wpPassword: "app pass" } }).expect(200);
       await browser.post("/api/store/complete-setup").expect(200);
     }
     return { browser, tenantId: created.tenantId, token };

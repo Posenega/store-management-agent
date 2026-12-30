@@ -67,7 +67,7 @@ describe("choosing the AI model", () => {
   it("offers nothing where the agents are simulated", async () => {
     const store = await holder.api.getStore();
     render(<Screen first={{ ...store, ai: { choice: null, options: [], using: null } }} />);
-    expect(screen.getByText("There is no model to choose yet: the agents on this server are simulated.")).toBeTruthy();
+    expect(screen.getByText("There is no model to choose yet: the agents that use AI are simulated on this server.")).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
   });
 });

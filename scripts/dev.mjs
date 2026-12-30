@@ -6,6 +6,9 @@
 //                       of Odoo in server/.env (ODOO_TEST_*), and confirmed
 //                       products are REALLY created there. No other Odoo can be
 //                       connected. The website stays simulated.
+//   npm run dev:shop    As dev:odoo, and confirmed products are REALLY published
+//                       on the test copy of a website in server/.env
+//                       (WEBSITE_TEST_*). No other website can be connected.
 //   npm run dev:mongo   The server uses MongoDB and the settings in server/.env.
 //
 // Stop both with Ctrl+C.
@@ -13,14 +16,17 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const mode = ["mongo", "odoo"].includes(process.argv[2]) ? process.argv[2] : "memory";
+const mode = ["mongo", "odoo", "shop"].includes(process.argv[2]) ? process.argv[2] : "memory";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
 const sample = { DATA_STORE: "memory", DEMO_ACCOUNTS: "true", STORAGE_DIR: "./.data/demo-files" };
+const testOdoo = { ...sample, SIMULATE_CONNECTIONS: "false", DEMO_TEST_ODOO: "true", ODOO_WRITES: "true" };
+// The website switch is always set here, so a value in server/.env cannot turn it on by surprise.
 const serverEnv = {
-  memory: { ...sample, SIMULATE_CONNECTIONS: "true" },
-  odoo: { ...sample, SIMULATE_CONNECTIONS: "false", DEMO_TEST_ODOO: "true", ODOO_WRITES: "true" },
+  memory: { ...sample, SIMULATE_CONNECTIONS: "true", ODOO_WRITES: "false", WEBSITE_WRITES: "false" },
+  odoo: { ...testOdoo, WEBSITE_WRITES: "false" },
+  shop: { ...testOdoo, WEBSITE_WRITES: "true", DEMO_TEST_WEBSITE: "true" },
   mongo: { DATA_STORE: "mongo" },
 }[mode];
 
