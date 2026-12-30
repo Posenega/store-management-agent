@@ -276,7 +276,10 @@ Request: Review this specification as a frontend product architect. Identify gap
 - Staging: `test.novafieldcaresolutions.com`, a copy with its own database. On 2026-12-30 Nova Odoo Sync and Meta for WooCommerce were switched off there. On the live site both are still on, and nothing else was changed on either.
 - Found while reading the store's sync plugin: **it makes one separate simple draft for each variant**. It does not make one product with options; it only updates variations that already exist. On the live shop the SKUs of a new product's variants would therefore already be taken when the Publisher arrives, so it stops with a clear message. Products without variants are not affected.
 - Questions requiring founder decision: how to solve that for products with variants (change the plugin, or let the Publisher remove those empty drafts); and the nine points of D042.
-- Next: the founder makes the two keys on staging, puts them in `server/.env`, and a real product is published there with `npm run dev:shop`. Then S16.
+- Update 2026-12-30, first real run on staging (the founder made the keys): with `npm run dev:shop` and a real model, a test file went through the app, was created in the Odoo test copy as NFC-BST-001 (product 27), and was published on staging (product 3483) in 25 seconds. WordPress stored the page exactly as sent, and it shows in the shop's own layout with its tabs, photos and search texts. Directly with the Publisher: a second job for the same SKU was refused and the page left unchanged, and a product with two variants was published (product 3486), then run again without duplicates. This replaces "nothing has been written to a real website yet" above. Both test products are named "TEST (delete me)".
+- Found and fixed in that run, in the Content agent (A4): the model often writes a list as lines in the block's own text instead of in its items, and those lists were dropped. Steps, "Who is it for?" and care instructions were missing under their headings. Both forms are now read.
+- Not checked on staging: a draft made by the store's sync (the sync is off there), and a price arriving from Odoo.
+- Next: the founder's choice for products with variants, then S16.
 
 ### Handoff template
 - ID / date:

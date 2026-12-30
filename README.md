@@ -459,8 +459,9 @@ image and QA agents are simulated. Nothing is written to Odoo unless
 
 Not yet verified, and worth knowing:
 
-- **The Publisher has never written to a real website.** It is tested against
-  a stand-in WordPress only. A staging copy of Novafield's site is ready.
+- **The Publisher has written to a staging copy of Novafield's site only**, on
+  2026-12-30: one product through the app, and one with two variants. It has
+  not yet met a draft made by the store's own Odoo sync, or a live site.
 - **The Catalog agent has written to one real Odoo: a test copy of
   Novafield's (Odoo 19, JSON-2 API), on 2026-12-13**, through `try-odoo`.
   Lookups by SKU and by name worked, and a simple product and a product with

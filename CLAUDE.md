@@ -70,7 +70,7 @@ naming the model. Pull request bodies say what was checked and what was not.
 
 Real: Intake agent (A2) and Content agent (A4) when a model key is set; the
 Catalog agent (A3) when `ODOO_WRITES=true`; the Publisher (A8) when
-`WEBSITE_WRITES=true`, never yet run on a real website. Simulated: images and
+`WEBSITE_WRITES=true`, run on staging only (2026-12-30). Simulated: images and
 the quality check. 49 of 65 tracker tasks are done, counting A9 but not A8.
 
 Agreed order for what is left, and why:
@@ -78,7 +78,7 @@ Agreed order for what is left, and why:
 1. **A9** Novafield profile: built (H012). Novafield's store has to be given
    it on the Stores screen. Its shop's stylesheet and icons are in
    `novafieldShop.ts`, from the founder's `nova-product-page` skill.
-2. **A8** Publisher: built (H013). Still to do: a real run on staging, and the
+2. **A8** Publisher: built and run on staging (H013). Still to do: the
    founder's choice for products with variants, because the store's sync makes
    a separate draft for each variant.
 3. **S16** a real Novafield product through the app, images as "use my photos".

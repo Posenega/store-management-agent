@@ -129,6 +129,16 @@ describe("rebuilding the page from the model's flat form", () => {
     expect(built.tabs[1].blocks.at(-1)).toEqual({ type: "checks", items: ["Wipe clean.", "After use: dry it well.", "Store flat."] });
   });
 
+  it("keeps a list written as lines in the block's own text", () => {
+    const list = (type: string, text: string) => page({ blocks: [...(pageAnswer().blocks as object[]), pageBlock("tab2", "h3", "Care"), pageBlock("tab2", type, text)] }).tabs[1].blocks.at(-1);
+    // As a real model wrote it: these lines used to be lost, leaving a heading with nothing under it.
+    expect(list("checks", "Wipe with a damp cloth and mild soap.\nDry the step after use.")).toEqual({ type: "checks", items: ["Wipe with a damp cloth and mild soap.", "Dry the step after use."] });
+    expect(list("steps", "1. Place it.\n\n2) Hold a grab bar.\n- 15 cm <script>up</script>")).toEqual({ type: "steps", items: ["Place it.", "Hold a grab bar.", "15 cm up"] });
+    expect(list("warn", "Do not exceed 150 kg.\nCheck the feet.")).toEqual({ type: "warn", items: ["Do not exceed 150 kg.", "Check the feet."] });
+    // A title alone is not a safety instruction.
+    expect(list("warn", "Safety")).toEqual({ type: "h3", text: "Care" });
+  });
+
   it("finds the headings with nothing under them", () => {
     expect(emptyHeadings(page())).toEqual([]);
     const blocks = [...(pageAnswer().blocks as object[]), pageBlock("description", "h3", "Who is it for?"), pageBlock("description", "note", "A note."), pageBlock("tab2", "h3", "Care")];

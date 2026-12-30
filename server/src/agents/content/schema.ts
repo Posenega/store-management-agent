@@ -49,7 +49,7 @@ export const CONTENT_SCHEMA: JsonSchema = object({
         type: "string",
         enum: [...BLOCK_TYPES],
         description:
-          "h2 and h3: a heading, in text. lead and p: a paragraph, in text. note: one 'Good to know' sentence or two, in text. foot: the closing line, in text. cards: the feature grid, one item per feature (icon, title, text). panels: two to four boxes side by side for parts, modes or zones (icon, title, text). checks: a ticked list, one item per line (text). steps: a numbered list (text). warn: the safety box, one item per instruction (text); the block's text is its title. spec: the specification table, one item per row (title is the label, text is the value). box: what is in the box (title is how many, as a number; text is the item). faq: questions and answers (title is the question, text is the answer).",
+          "h2 and h3: a heading, in text. lead and p: a paragraph, in text. note: one 'Good to know' sentence or two, in text. foot: the closing line, in text. cards: the feature grid, one item per feature (icon, title, text). panels: two to four boxes side by side for parts, modes or zones (icon, title, text). checks: a ticked list, one entry in items for each line, in its text; the block's own text stays empty. steps: a numbered list, filled in the same way. warn: the safety box, one entry in items for each instruction (text); the block's text is its title. spec: the specification table, one item per row (title is the label, text is the value). box: what is in the box (title is how many, as a number; text is the item). faq: questions and answers (title is the question, text is the answer).",
       },
       text: text("The block's own text, for the types that have one. Otherwise empty."),
       items: list(
@@ -137,6 +137,14 @@ const icon = (value: string) => (ICON_SET.has(value.trim()) ? value.trim() : "ch
 const MAX_BLOCKS = 40;
 const MAX_ITEMS = 24;
 
+/** Lines a model wrote in a block's own text, one under the other, instead of in its items. Any "-" or "1." in front is dropped. */
+const linesOf = (value: string) =>
+  value
+    .split(/\r?\n/)
+    .map((line) => inline(line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "")))
+    .filter(Boolean)
+    .slice(0, MAX_ITEMS);
+
 /** Rebuilds one real block from the flat form. Null when it has nothing to show. */
 function toBlock(entry: ContentAnswer["blocks"][number]): Block | null {
   const type = entry.type as BlockType;
@@ -162,9 +170,13 @@ function toBlock(entry: ContentAnswer["blocks"][number]): Block | null {
       return panels.length ? { type, items: panels.slice(0, 4) } : null;
     }
     case "checks":
-    case "steps":
-      return lines.length ? { type, items: lines } : null;
+    case "steps": {
+      const all = lines.length ? lines : linesOf(entry.text);
+      return all.length ? { type, items: all } : null;
+    }
     case "warn":
+      // Safety instructions must never be lost. One line alone is the box's title.
+      if (!lines.length && linesOf(entry.text).length > 1) return { type, items: linesOf(entry.text) };
       return lines.length ? { type, items: lines, ...(plain(entry.text, 60) ? { title: plain(entry.text, 60) } : {}) } : null;
     case "spec": {
       const rows = items.filter((item) => plain(item.title, 120) && inline(item.text)).map((item): [string, string] => [plain(item.title, 120), inline(item.text)]);
