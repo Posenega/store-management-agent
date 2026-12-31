@@ -38,6 +38,7 @@ export function simulationNote(info: ApiInfo | null): { label: string; detail: s
     const real = [
       info.liveAgents.includes("intake") ? "your file is really read" : "",
       info.liveAgents.includes("content") ? "the page is really written" : "",
+      info.liveAgents.includes("qa") ? "the page is really checked against your file" : "",
       info.liveAgents.includes("catalog") ? "the product is really created in Odoo" : "",
       info.liveAgents.includes("publisher") ? "the product is really published on the website" : "",
     ].filter(Boolean);
@@ -45,7 +46,7 @@ export function simulationNote(info: ApiInfo | null): { label: string; detail: s
       info.liveAgents.includes("intake") ? "" : "reading the file",
       info.liveAgents.includes("content") ? "" : "the page",
       "the images",
-      "the checks",
+      info.liveAgents.includes("qa") ? "the check of the images" : "the checks",
       info.liveAgents.includes("catalog") ? "" : "Odoo",
       info.liveAgents.includes("publisher") ? "" : "the website",
     ].filter(Boolean);

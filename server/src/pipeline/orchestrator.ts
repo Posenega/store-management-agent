@@ -55,6 +55,9 @@ interface Deps {
   now: () => Date;
 }
 
+/** A question's id that no other question of the job has, also when earlier ones have been taken away. */
+const nextQuestionId = (job: JobRecord): string => `q-${1 + Math.max(0, ...job.questionsForClient.map((question) => Number(question.id.replace(/^q-/, "")) || 0))}`;
+
 /** The model and token counts of a charge, when it has them, as a usage event keeps them. */
 function tokens(charge: Charge): Pick<UsageEvent, "model" | "inputTokens" | "outputTokens"> {
   return {
@@ -125,6 +128,14 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
     }
   }
 
+  /** Everything the client has asked to have changed on this page, oldest first. */
+  async function pageRequests(job: JobRecord): Promise<string[]> {
+    const asked = (await store.approvals.listByJob(job.tenantId, job.jobId)).flatMap((item) => (item.target === "page" && item.decision === "changes-requested" && item.note ? [item.note] : []));
+    // A request is saved with the job a moment before it is saved as a decision.
+    const now = job.pendingRedo?.target === "page" && !job.pendingRedo.fromCheck ? job.pendingRedo.note : null;
+    return now && !asked.includes(now) ? [...asked, now] : asked;
+  }
+
   /** Stores the pictures an agent made and returns them as the job keeps them. */
   async function storeImages(job: JobRecord, outputs: ImageOutput[]): Promise<JobRecord["images"]> {
     const taken = new Set<string>();
@@ -181,7 +192,7 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         }
         for (const question of questions) {
           if (job.questionsForClient.some((existing) => existing.field === question.field && existing.answer === null)) continue;
-          job.questionsForClient.push({ id: `q-${job.questionsForClient.length + 1}`, field: question.field, question: question.question, answer: null, blocking: question.field === "identity.name" });
+          job.questionsForClient.push({ id: nextQuestionId(job), field: question.field, question: question.question, answer: null, blocking: question.field === "identity.name" });
         }
         move(job, job.identity.name.trim() ? "creating" : "needs-answer");
         return save(job);
@@ -195,7 +206,10 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         const pageRedo = job.pendingRedo?.target === "page" ? job.pendingRedo : null;
         if (!job.page || pageRedo) {
           const productFile = job.productFileAssetId ? await store.assets.get(job.productFileAssetId) : null;
-          const { page, name, questions } = await runAgent(job, "content", (meter, signal) => agents.content({ job, store: tenant, note: pageRedo?.note ?? null, productFile }, meter, signal));
+          const requests = await pageRequests(job);
+          const { page, name, questions } = await runAgent(job, "content", (meter, signal) =>
+            agents.content({ job, store: tenant, note: pageRedo?.note ?? null, fromCheck: pageRedo?.fromCheck ?? false, requests, productFile }, meter, signal),
+          );
           job.page = page;
           // The title is copy too. One the client typed stands, until they ask for a change.
           const typed = job.questionsForClient.some((question) => question.field === "identity.name" && question.answer !== null);
@@ -207,9 +221,11 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
           for (const question of job.questionsForClient) {
             if (question.answer !== null) question.onPage = true;
           }
+          // A question about something on the last version of the page goes with it. If it still applies it is asked again.
+          job.questionsForClient = job.questionsForClient.filter((question) => question.field !== "page.check" || question.answer !== null);
           for (const question of questions ?? []) {
             if (job.questionsForClient.some((existing) => existing.question === question.question)) continue;
-            job.questionsForClient.push({ id: `q-${job.questionsForClient.length + 1}`, field: question.field, question: question.question, answer: null, blocking: false });
+            job.questionsForClient.push({ id: nextQuestionId(job), field: question.field, question: question.question, answer: null, blocking: false });
           }
           if (pageRedo) job.pendingRedo = null;
           await save(job);
@@ -232,17 +248,30 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
       }
 
       case "qa": {
-        const result = await runAgent(job, "qa", (meter, signal) => agents.qa({ job }, meter, signal));
+        const tenant = await store.tenants.get(job.tenantId);
+        if (!tenant) throw new AgentError("This product's store could not be found.", { permanent: true });
+        const productFile = job.productFileAssetId ? await store.assets.get(job.productFileAssetId) : null;
+        const requests = await pageRequests(job);
+        const result = await runAgent(job, "qa", (meter, signal) => agents.qa({ job, store: tenant, requests, productFile }, meter, signal));
+        const problems = result.ok ? [] : (result.problems ?? []);
         if (result.ok) {
           job.qaRounds = 0;
-          // A page that is already confirmed is not asked for again after an image redo.
+          // A page that is already confirmed keeps what the client was shown, and is not asked for again after an image redo.
+          if (!job.confirmations.page) job.pageDoubts = [];
           move(job, job.confirmations.page ? "awaiting-image-confirmation" : "awaiting-page-confirmation");
         } else if (job.qaRounds < options.qaMaxRounds) {
           job.qaRounds += 1;
-          job.pendingRedo = { target: result.redo, note: result.note };
+          job.pendingRedo = { target: result.redo, note: result.note, fromCheck: true };
           // A page that is rewritten has to be confirmed again.
           if (result.redo === "page") job.confirmations.page = null;
           move(job, "creating");
+        } else if (problems.some((problem) => problem.stops)) {
+          throw new AgentError("We stopped this product: after several tries its page still had a problem with a safety instruction or a health claim. Nothing was published. Try again, or contact us.", { permanent: true });
+        } else if (result.redo === "page" && problems.length > 0) {
+          // What is left is for the client to judge: they know the product, and nothing goes out before they confirm.
+          job.qaRounds = 0;
+          job.pageDoubts = problems.map(({ line, problem }) => ({ line, problem }));
+          move(job, "awaiting-page-confirmation");
         } else {
           throw new AgentError("The page and images did not pass our quality check after several tries. We have been told and will look into it.", { permanent: true });
         }
@@ -263,7 +292,7 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
         if (job.odooId === null) {
           const made = await runAgent(job, "catalog", (meter, signal) => agents.catalog({ job, store: tenant }, meter, signal));
           if ("ask" in made) {
-            job.questionsForClient.push({ id: `q-${job.questionsForClient.length + 1}`, ...made.ask, answer: null, blocking: true });
+            job.questionsForClient.push({ id: nextQuestionId(job), ...made.ask, answer: null, blocking: true });
             move(job, "needs-answer");
             return save(job);
           }

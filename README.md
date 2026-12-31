@@ -9,14 +9,14 @@ Stack: MongoDB, Express, React, Node (MERN), with TypeScript and Tailwind.
 
 **What is real and what is not, today.** The web app and the server are real:
 accounts, stores, uploads, the job rules, the queue and the two confirmations
-all work. Of the agents, **two are real when you give the server a model key:
-the Intake agent, which reads the product file, and the Content agent, which
-writes the page**. A third, **the Catalog agent, which creates the product in
+all work. Of the agents, **three are real when you give the server a model key:
+the Intake agent, which reads the product file, the Content agent, which
+writes the page, and the QA agent, which checks the page against the file**. A fourth, **the Catalog agent, which creates the product in
 the store's Odoo, is real only when you switch it on** (`ODOO_WRITES=true` in
-`server/.env`; it is off unless you set it). A fourth, **the Publisher, which
+`server/.env`; it is off unless you set it). A fifth, **the Publisher, which
 fills and publishes the product's page on the website, has a switch of its
-own** (`WEBSITE_WRITES=true`, also off unless you set it). The others are
-simulated: the images are stand-ins, and the quality check passes everything.
+own** (`WEBSITE_WRITES=true`, also off unless you set it). The images are
+simulated: they are stand-ins, and nothing checks them yet.
 Without a key and with the switches off, every agent is simulated. The app says which, on every screen.
 
 ## Run it
@@ -75,6 +75,7 @@ npm --prefix server run read-file -- ~/Desktop/product.pdf    # run the Intake a
 npm --prefix server run read-file -- ~/Desktop/product.pdf openai   # the same, with a chosen provider
 npm --prefix server run write-page -- ~/Desktop/product.docx  # read the file, then write its page, and print the page
 npm --prefix server run write-page -- ~/Desktop/product.docx claude "Store name" "Rewrite the short description."
+npm --prefix server run check-page -- ~/Desktop/product.docx  # read, write, then check the page against the file (--plant tests it with known mistakes)
 npm --prefix server run try-odoo -- look             # connect to the test Odoo in server/.env and list a few products (reads only)
 npm --prefix server run try-odoo -- find "NFC-PLO-001"   # what the Catalog agent would do with that SKU (reads only)
 npm --prefix server run try-odoo -- create simple    # create one clearly named test product (asks first)
@@ -124,7 +125,7 @@ What the Content agent does:
   the page against the sources. A number no source states sends the page back
   once for correction. If it is still there, the client is asked to check it.
   This catches invented numbers only: an invented claim in words is the QA
-  agent's job, and that agent is not built yet.
+  agent's job.
 - The model's text is cleaned before it is stored: only `<strong>` and `<em>`
   survive, the category must be one of the store's own, and lengths are cut
   to fit.
@@ -132,6 +133,32 @@ What the Content agent does:
   page-confirmation screen offers "Update the page with my answers".
 - The writing rules are general ones. A store with a client profile gets its
   own house rules on top of them (see below).
+
+What the QA agent does, after the page is written and before the client sees it:
+
+- It gives a model the page as numbered lines, with the facts, the client's
+  answers and requests, the store's house rules and the document. The model
+  reports lines the sources do not support, wrong values, promises about
+  health, and safety or care instructions that are missing or weakened. It
+  judges truth, not style.
+- Code that uses no model looks for whole parts that are missing: the safety
+  box, the care instructions, the specification table, or a heading with
+  nothing under it. A lost safety instruction always counts as a safety
+  problem, whatever the model called it.
+- What it finds goes back to the Content agent as exact corrections, at most
+  twice, and the new page is checked again.
+- If something is left after that, the client gets the page with those lines
+  marked "Check this" and the reason next to it. Two things are never passed
+  on: a health promise, and a safety instruction that is missing, weakened or
+  contradicted. Those stop the product.
+- What the client writes in an answer or a request counts as true, except a
+  health promise. A page they have confirmed is not checked again.
+- A page that could not be checked is never passed on as checked: the step is
+  tried again, and then the product stops with a message.
+- It cannot tell whether the client's own file is right. It does not look at
+  the images yet: that comes with the Image agent (A5, A6).
+- To see it work on a file, and measure it with mistakes put in on purpose
+  (paid model calls): `npm --prefix server run check-page -- --plant <file>`.
 
 Client profiles. What differs from one client to the next is data, in
 `server/src/profiles/`, and nothing of it is in the agents:
@@ -342,7 +369,7 @@ server/                 The API and the workers (Express, TypeScript)
       types.ts          The records, and the one interface for reading and writing them
       mongo/            MongoDB, through Mongoose
       memory.ts         The same interface in memory, for tests and for dev:full
-    scripts/            seed (operator account), invite (add a client), check-models, read-file, write-page, try-odoo
+    scripts/            seed (operator account), invite (add a client), check-models, read-file, write-page, check-page, try-odoo
   test/                 Run with npm test
 scripts/dev.mjs         Starts server and web app together
 ```
@@ -452,9 +479,10 @@ object store for files, backups).
 Phases 1 and 2 (the web app on sample data) are done. Phase 3 (the server) is
 built: sign-in, stores, uploads, the job API, the queue and orchestrator, the
 usage cap, connection tests, and the web app wired to it. Phase 4 has
-started: the model providers, the Intake agent, the Content agent and the
-Catalog agent and the Publisher are built (tasks A1, A2, A4, A3 and A8). The
-image and QA agents are simulated. Nothing is written to Odoo unless
+started: the model providers, the Intake agent, the Content agent, the
+Catalog agent, the Publisher and the QA agent's check of the page are built
+(tasks A1, A2, A4, A3, A8 and A7). The images, and any check of them, are
+simulated. Nothing is written to Odoo unless
 `ODOO_WRITES` is on, or to a website unless `WEBSITE_WRITES` is on as well.
 
 Not yet verified, and worth knowing:

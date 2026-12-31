@@ -82,3 +82,23 @@ describe("answering a question after the page was written", () => {
     expect((screen.getByLabelText("Category") as HTMLSelectElement).selectedOptions[0].textContent).toBe("No category yet");
   });
 });
+
+describe("what the quality check could not settle", () => {
+  it("lists each thing in words and marks the line on the page", async () => {
+    const job = await holder.api.getJob("job-1007");
+    const line = "Feature two: Another feature, with its key number in bold.";
+    render(<Screen first={{ ...job, pageDoubts: [{ line, problem: "Your file gives another number." }, { line: "", problem: "The page does not say how to clean it." }] }} />);
+    expect(screen.getByRole("heading", { name: "Check 2 things on the page" })).toBeTruthy();
+    expect(screen.getByText("Your file gives another number.")).toBeTruthy();
+    expect(screen.getByText("This is missing from the page.")).toBeTruthy();
+    expect(screen.getAllByText("Check this")).toHaveLength(1);
+    // The client decides, so confirming stays possible.
+    expect((screen.getByRole("button", { name: "Confirm the page" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows nothing when there is nothing to look at", async () => {
+    render(<Screen first={await holder.api.getJob("job-1007")} />);
+    expect(screen.queryByRole("heading", { name: /on the page$/ })).toBeNull();
+    expect(screen.queryByText("Check this")).toBeNull();
+  });
+});

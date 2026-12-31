@@ -75,6 +75,8 @@ const jobSchema = new Schema(
     facts: { type: Mixed, required: true },
     questionsForClient: { type: [Mixed], default: [] },
     page: { type: Mixed, default: null },
+    // Absent on products checked before the QA agent was real.
+    pageDoubts: { type: [Mixed], default: undefined },
     imageMode: { type: String, required: true, enum: ["generate", "own"] },
     sourcePhotos: { type: [Mixed], default: [] },
     images: { type: [Mixed], default: [] },

@@ -12,7 +12,7 @@ decision (D001 onward) and handoff (H001 onward). Read both before planning.
   **Ask before merging.**
 - Only the founder approves scope or architecture. When a choice is his, ask;
   when you decide something yourself, record it in `docs/PROJECT_CONTEXT.md`
-  as "Claude's choice, for the founder to confirm". Next ids: D043, H014.
+  as "Claude's choice, for the founder to confirm". Next ids: D044, H015.
 - Refer to tasks by their tracker codes (A7, P1, ...). Codes never change.
 - Keep replies short and to the point. Elaborate only when asked.
 - Finish each piece fully: types, tests, build, and a browser check for any
@@ -48,7 +48,7 @@ npm run dev:mongo      # server on MongoDB + web app   -> http://localhost:5173 
 npm run typecheck && npm test && npm run build
 MONGODB_URI=mongodb://127.0.0.1:21018 npm run test:mongo   # after any change to the data layer
 npm --prefix server run seed -- you@example.com            # operator account, password printed once
-npm --prefix server run check-models | read-file | write-page   # paid model calls
+npm --prefix server run check-models | read-file | write-page | check-page   # paid model calls
 npm --prefix server run try-odoo -- look | find | create        # look and find only read
 ```
 
@@ -66,12 +66,14 @@ sudo mongod --dbpath /System/Volumes/Data/data/db --port 21018
 Commit as `Claude <noreply@anthropic.com>`, with a `Co-Authored-By` trailer
 naming the model. Pull request bodies say what was checked and what was not.
 
-## Where things stand (2026-12-30)
+## Where things stand (2026-12-31)
 
-Real: Intake agent (A2) and Content agent (A4) when a model key is set; the
+Real: Intake agent (A2), Content agent (A4) and the QA agent's check of the page
+(A7) when a model key is set; the
 Catalog agent (A3) when `ODOO_WRITES=true`; the Publisher (A8) when
-`WEBSITE_WRITES=true`, run on staging only (2026-12-30). Simulated: images and
-the quality check. 49 of 65 tracker tasks are done, counting A9 but not A8.
+`WEBSITE_WRITES=true`, run on staging only (2026-12-30). Simulated: the images,
+and nothing checks them. 49 of 65 tracker tasks were done on 2026-12-30, counting
+A9 but not A8 or A7.
 
 Agreed order for what is left, and why:
 
@@ -82,7 +84,9 @@ Agreed order for what is left, and why:
    founder's choice for products with variants, because the store's sync makes
    a separate draft for each variant.
 3. **S16** a real Novafield product through the app, images as "use my photos".
-4. **A7** QA agent, tuned on the real pages from step 3.
+4. **A7** QA agent: the check of the page is built (H014), before step 3 at the
+   founder's wish. Still to do: tune it on the real pages from step 3, and check
+   the images once A5 and A6 are real.
 5. **A10** usage logging: mostly exists already; check and close.
 6. **A5, A6** images: needs the founder's choice of Higgsfield or Photoroom.
 7. **P1 to P5** the pilot. The L tasks wait until after the MVP.

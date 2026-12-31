@@ -1,5 +1,6 @@
-// Which agents do real work. Reading the product file and writing the page are
-// real as soon as a model provider has a key. Creating the product in Odoo is
+// Which agents do real work. Reading the product file, writing the page and
+// checking the page against the file are real as soon as a model provider has a
+// key (the images are not checked yet). Creating the product in Odoo is
 // real only when the operator has switched Odoo writes on, and publishing to
 // the website only when they have switched website writes on. The rest are
 // simulated until they are built (Phase 4), and the app says so on every screen.
@@ -9,6 +10,7 @@ import { createCatalogAgent } from "../agents/catalog/agent";
 import { createContentAgent } from "../agents/content/agent";
 import { createIntakeAgent } from "../agents/intake/agent";
 import { createPublisherAgent } from "../agents/publisher/agent";
+import { createQaAgent } from "../agents/qa/agent";
 import type { SafeFetchOptions } from "../connections/safeFetch";
 import type { Logger } from "../logger";
 import type { ModelRegistry } from "../models/registry";
@@ -29,7 +31,7 @@ export interface AgentSettings {
 
 /** The agents that are real with these settings, in the order they work. */
 export function liveAgents(settings: { modelsEnabled: boolean; odooWrites: boolean; websiteWrites: boolean }): AgentName[] {
-  return [...(settings.modelsEnabled ? (["intake", "content"] as const) : []), ...(settings.odooWrites ? (["catalog"] as const) : []), ...(settings.websiteWrites ? (["publisher"] as const) : [])];
+  return [...(settings.modelsEnabled ? (["intake", "content", "qa"] as const) : []), ...(settings.odooWrites ? (["catalog"] as const) : []), ...(settings.websiteWrites ? (["publisher"] as const) : [])];
 }
 
 export function createAgents(deps: AgentSettings): Agents {
@@ -37,6 +39,7 @@ export function createAgents(deps: AgentSettings): Agents {
   if (deps.models.enabled) {
     agents.intake = createIntakeAgent(deps);
     agents.content = createContentAgent(deps);
+    agents.qa = createQaAgent(deps);
   }
   if (deps.odoo) agents.catalog = createCatalogAgent({ ...deps.odoo, logger: deps.logger });
   // The Image agent is still simulated, so the pictures it hands over are stand-ins.

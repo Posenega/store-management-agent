@@ -541,7 +541,7 @@ describe("the switch for writing to Odoo", () => {
     expect(catalogSettings(loadConfig(base))).toBeNull();
     expect(catalogSettings(loadConfig({ ...base, ODOO_WRITES: "true" }))).toMatchObject({ fetchOptions: { allowPrivateHosts: false } });
     expect(liveAgents({ modelsEnabled: false, odooWrites: false, websiteWrites: false })).toEqual([]);
-    expect(liveAgents({ modelsEnabled: true, odooWrites: true, websiteWrites: false })).toEqual(["intake", "content", "catalog"]);
+    expect(liveAgents({ modelsEnabled: true, odooWrites: true, websiteWrites: false })).toEqual(["intake", "content", "qa", "catalog"]);
     expect(liveAgents({ modelsEnabled: false, odooWrites: true, websiteWrites: true })).toEqual(["catalog", "publisher"]);
   });
 });

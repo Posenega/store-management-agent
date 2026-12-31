@@ -270,6 +270,14 @@ export interface JobFailure {
   during: "extracting" | "creating" | "publishing";
 }
 
+/** Something on the page the quality check could not settle, for the client to look at before they confirm. */
+export interface PageDoubt {
+  /** The line on the page, as plain text (see page-lines.ts). Empty when something is missing from the page. */
+  line: string;
+  /** What is wrong with it, in plain words. */
+  problem: string;
+}
+
 export interface Job {
   jobId: string;
   tenantId: string;
@@ -278,6 +286,8 @@ export interface Job {
   facts: ProductFacts;
   questionsForClient: ClientQuestion[];
   page: PageSpec | null;
+  /** Set by the last quality check of the page. Absent or empty when it found nothing to look at. */
+  pageDoubts?: PageDoubt[];
   imageMode: ImageMode;
   sourcePhotos: SourcePhoto[];
   images: ProductImage[];

@@ -49,7 +49,7 @@ export const STAGE_META: Record<Stage, { label: string; icon: LucideIcon; tip: s
   read: { label: "Read", icon: FileSearch, tip: "Intake reads the file and photos" },
   write: { label: "Write", icon: PenLine, tip: "Content writes the product page" },
   images: { label: "Images", icon: ImageIcon, tip: "Image prepares the product images" },
-  check: { label: "Check", icon: ShieldCheck, tip: "QA checks the page and images against the file" },
+  check: { label: "Check", icon: ShieldCheck, tip: "QA checks the page against the file" },
   "confirm-page": { label: "Confirm page", icon: FileCheck, tip: "Waits for the page to be confirmed" },
   "confirm-images": { label: "Confirm images", icon: Images, tip: "Waits for the images to be confirmed" },
   publish: { label: "Publish", icon: Send, tip: "Added to Odoo, then published to the website" },
