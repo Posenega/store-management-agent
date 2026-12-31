@@ -14,6 +14,7 @@
     "check-models": "tsx src/scripts/check-models.ts",
     "read-file": "tsx src/scripts/read-file.ts",
     "write-page": "tsx src/scripts/write-page.ts",
+    "check-page": "tsx src/scripts/check-page.ts",
     "try-odoo": "tsx src/scripts/try-odoo.ts"
   },
   "dependencies": {

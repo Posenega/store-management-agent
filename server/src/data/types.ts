@@ -91,6 +91,8 @@ export interface PendingRedo {
   target: "page" | "images";
   note: string;
   imageFile?: string;
+  /** True when the quality check asked, not the client. Its words are corrections, not facts. */
+  fromCheck?: boolean;
 }
 
 /**

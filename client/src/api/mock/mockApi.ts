@@ -919,7 +919,10 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
       job.redoCounts[target] += 1;
       redos.set(jobId, { target, imageFile });
       // A rewrite of the page also invalidates an earlier page confirmation.
-      if (target === "page") job.confirmations.page = null;
+      if (target === "page") {
+        job.confirmations.page = null;
+        job.pageDoubts = [];
+      }
       run(owner, jobId);
       return copy(job);
     },

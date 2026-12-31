@@ -70,6 +70,12 @@ beforeAll(async () => {
   records.Tenant = await store.tenants.list();
   records.User = [(await store.users.getByEmail("owner@example.test"))!, (await store.users.getByEmail("new@example.test"))!];
   records.Job = await store.jobs.listAll();
+  // A page with lines the quality check could not settle, and one it has just sent back.
+  const [checked] = await store.jobs.listAll();
+  records.Job.push(
+    { ...checked, jobId: "job_doubts", pageDoubts: [{ line: "Holds 500 kg", problem: "Your file says 190 kg." }, { line: "", problem: "The care instructions are missing." }] },
+    { ...checked, jobId: "job_sent_back", qaRounds: 1, pendingRedo: { target: "page", note: "1. Take it out.", fromCheck: true } },
+  );
   records.AgentRun = await store.runs.listAll();
   records.UsageEvent = await store.events.listAll();
   records.Approval = [...(await store.approvals.listByJob(tenantId, id)), ...(await store.approvals.listByJob(tenantId, waiting.jobId))];

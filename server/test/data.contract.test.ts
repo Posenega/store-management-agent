@@ -217,6 +217,18 @@ describe.each(stores)("data store: $name", ({ open }) => {
     expect(await store.jobs.listByStatus(["live"])).toEqual([]);
   });
 
+  it("keeps what the quality check found, and leaves it absent on a product that has none", async () => {
+    const doubts = [{ line: "Holds 500 kg", problem: "Your file says 190 kg." }, { line: "", problem: "The care instructions are missing." }];
+    await store.jobs.insert({ ...job("j-doubts", "t-doubts"), pageDoubts: doubts, pendingRedo: { target: "page", note: "Fix it.", fromCheck: true } });
+    const saved = (await store.jobs.get("t-doubts", "j-doubts"))!;
+    expect(saved).toMatchObject({ pageDoubts: doubts, pendingRedo: { target: "page", note: "Fix it.", fromCheck: true } });
+    saved.pageDoubts = [];
+    expect(await store.jobs.save(saved)).toBe(true);
+    expect((await store.jobs.get("t-doubts", "j-doubts"))!.pageDoubts).toEqual([]);
+    await store.jobs.insert(job("j-plain", "t-doubts"));
+    expect((await store.jobs.get("t-doubts", "j-plain"))!.pageDoubts).toBeUndefined();
+  });
+
   it("counts the products a store started since a date", async () => {
     await store.jobs.insert(job("j3", "t1", iso(-40 * 86_400_000)));
     expect(await store.jobs.countCreatedSince("t1", iso(-86_400_000))).toBe(1);

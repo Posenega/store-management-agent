@@ -7,7 +7,7 @@
 // agents (Phase 4) implement this same interface.
 
 import type { AgentName, UsageEvent } from "../../../shared/domain";
-import type { ClientQuestion, ImageKind, PageSpec, ProductFacts, ProductIdentity } from "../../../shared/product-schema";
+import type { ClientQuestion, ImageKind, PageDoubt, PageSpec, ProductFacts, ProductIdentity } from "../../../shared/product-schema";
 import type { AssetRecord, JobRecord, TenantRecord } from "../data/types";
 
 /** One paid call. An agent reports each one as it happens, so a call that was paid for is counted even if the run then fails. */
@@ -55,7 +55,14 @@ export type ImageOutput = {
   variantSku?: string;
 } & ({ bytes: Buffer; contentType: string } | { assetId: string });
 
-export type QaResult = { ok: true } | { ok: false; redo: "page" | "images"; note: string };
+/** One thing the quality check found wrong on the page. */
+export interface QaProblem extends PageDoubt {
+  /** True when a page with this problem must not go out, even if the client would confirm it: an unsafe instruction or a health promise. */
+  stops: boolean;
+}
+
+/** `note` is what to fix, for the agent that redoes the work, and is kept on the record of the run. */
+export type QaResult = { ok: true; note?: string } | { ok: false; redo: "page" | "images"; note: string; problems?: QaProblem[] };
 
 /**
  * Every agent call gets a signal that is aborted when the orchestrator stops
@@ -105,11 +112,16 @@ export interface PublisherResult {
 
 export interface Agents {
   intake(input: { job: JobRecord; store: TenantRecord; productFile: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<IntakeResult>;
-  /** Writes the page. `note` is the client's (or QA's) request when this is a rewrite. */
-  content(input: { job: JobRecord; store: TenantRecord; note: string | null; productFile?: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<ContentResult>;
+  /**
+   * Writes the page. `note` is the client's request, or with `fromCheck` the
+   * quality check's corrections, when this is a rewrite. `requests` is
+   * everything the client has asked for on this page so far: it counts as a source.
+   */
+  content(input: { job: JobRecord; store: TenantRecord; note: string | null; fromCheck?: boolean; requests?: string[]; productFile?: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<ContentResult>;
   /** Makes the image set, or with `imageFile` redoes that one image. */
   image(input: { job: JobRecord; note: string | null; imageFile?: string }, meter: Meter, signal?: AbortSignal): Promise<{ images: ImageOutput[] }>;
-  qa(input: { job: JobRecord }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;
+  /** Checks the page against the client's file. A page the client has already confirmed is not checked again. */
+  qa(input: { job: JobRecord; store: TenantRecord; requests?: string[]; productFile?: AssetRecord | null }, meter: Meter, signal?: AbortSignal): Promise<QaResult>;
   /** Creates or updates the product in Odoo. Must find an existing product by SKU, so running it twice is harmless. */
   catalog(input: { job: JobRecord; store: TenantRecord }, meter: Meter, signal?: AbortSignal): Promise<CatalogResult | CatalogQuestion>;
   /** Fills the store draft and publishes. Plain code, not a model. `assets` are the stored files of the job's photos and images. */

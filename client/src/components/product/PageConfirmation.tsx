@@ -71,12 +71,31 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
   const openQuestions = job.questionsForClient.filter((question) => !question.blocking && question.answer === null);
   // Answers given after the page was written. They are saved, but the page does not use them yet.
   const waitingAnswers = job.questionsForClient.filter((question) => !question.blocking && question.answer !== null && !question.onPage);
+  // What the quality check could not settle. The client knows the product, so they decide.
+  const doubts = job.pageDoubts ?? [];
   const categoryOptions = categories.includes(category) ? categories : [category, ...categories];
 
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
       {/* First in the page, so reading order matches what a phone shows. On a wide screen it sits on the right. */}
       <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:order-2">
+        {doubts.length > 0 && (
+          <Card className="flex flex-col gap-3 border-wait-700/40 p-5">
+            <div>
+              <h2 className="text-lg font-semibold">{doubts.length === 1 ? "Check one thing on the page" : `Check ${doubts.length} things on the page`}</h2>
+              <p className="text-sm text-muted">We compared the page with your file and could not settle {doubts.length === 1 ? "this" : "these"}. If something is wrong, ask for changes.</p>
+            </div>
+            <ul className="flex flex-col gap-3 text-sm">
+              {doubts.map((doubt, index) => (
+                <li key={index} className="flex flex-col gap-0.5">
+                  <span className="font-medium">{doubt.problem}</span>
+                  <span className="text-muted">{doubt.line ? `On the page: "${doubt.line}"` : "This is missing from the page."}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         <Card className="p-5">
           <form className="flex flex-col gap-4" onSubmit={saveDetails} noValidate>
             <div>
@@ -182,7 +201,7 @@ export function PageConfirmation({ job, categories, onJob }: Props) {
       </div>
 
       <Card className="p-5 sm:p-7 lg:order-1">
-        <PagePreview page={page} name={name || "Unnamed product"} />
+        <PagePreview page={page} name={name || "Unnamed product"} doubtful={doubts.map((doubt) => doubt.line)} />
       </Card>
 
       <ChangeRequestModal

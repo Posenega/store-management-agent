@@ -22,7 +22,7 @@ export const STATUS_META: Record<JobStatus, StatusMeta> = {
   extracting: { label: "Reading your file", hint: "We are pulling the product details out of your file.", tone: "work", turn: "system" },
   "needs-answer": { label: "Needs your answer", hint: "We need one detail from you before we can continue.", tone: "wait", turn: "client" },
   creating: { label: "Writing page and images", hint: "We are writing the product page and making the images.", tone: "work", turn: "system" },
-  qa: { label: "Quality check", hint: "We are checking the page and images against your file.", tone: "work", turn: "system" },
+  qa: { label: "Quality check", hint: "We are checking the page against your file.", tone: "work", turn: "system" },
   "awaiting-page-confirmation": { label: "Confirm the page", hint: "Review the product page and confirm it.", tone: "wait", turn: "client" },
   "awaiting-image-confirmation": { label: "Confirm the images", hint: "Review the images and confirm them.", tone: "wait", turn: "client" },
   publishing: { label: "Publishing", hint: "We are adding the product to your store.", tone: "work", turn: "system" },

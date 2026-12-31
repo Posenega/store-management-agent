@@ -111,7 +111,7 @@ export function outline(page: PageSpec): string {
 }
 
 /** The facts as plain lines for the model, and every piece of source text for the numbers check. */
-function material(job: JobRecord): { lines: string[]; sources: string[]; quotes: string[] } {
+export function material(job: JobRecord): { lines: string[]; sources: string[]; quotes: string[] } {
   const lines: string[] = [];
   const quotes: string[] = [];
   const sources: string[] = [job.identity.name, job.identity.nameInFile ?? "", job.identity.sku];
@@ -150,30 +150,36 @@ function material(job: JobRecord): { lines: string[]; sources: string[]; quotes:
   return { lines, sources, quotes };
 }
 
-const answered = (job: JobRecord): ClientQuestion[] => job.questionsForClient.filter((item) => item.answer !== null && item.answer.trim() !== "" && item.field !== "identity.name" && item.field !== MATCH_FIELD);
+/** The client's answers that say something about the product. */
+export const answered = (job: JobRecord): ClientQuestion[] => job.questionsForClient.filter((item) => item.answer !== null && item.answer.trim() !== "" && item.field !== "identity.name" && item.field !== MATCH_FIELD);
 
 export interface ContentInput {
   job: JobRecord;
   store: Pick<TenantRecord, "name" | "categories" | "profileId">;
-  /** The client's (or the quality check's) request, when this is a rewrite. */
+  /** The client's request, or with `fromCheck` the quality check's corrections, when this is a rewrite. */
   note: string | null;
+  fromCheck?: boolean;
+  /** Everything the client has asked for on this page so far. */
+  requests?: string[];
   /** The client's document, when it could be opened: as text, or as a PDF to attach. */
   document: { filename: string; text: string | null; file: ModelFile | null } | null;
 }
 
 /** Builds the request for a page, the source text its numbers are checked against, and the client's own wording it must not copy. */
 export function contentRequest(input: ContentInput, signal?: AbortSignal): { request: ModelRequest; sources: string[]; wording: string[] } {
-  const { job, store, note, document } = input;
+  const { job, store, note, fromCheck, document } = input;
+  // The client's own words count as a source. The quality check's do not: they quote what is wrong on the page.
+  const requests = [...new Set([...(input.requests ?? []), ...(note && !fromCheck ? [note] : [])])];
   const categories = categoriesOf(store);
   const profile = findProfile(store.profileId);
   const { lines, sources, quotes } = material(job);
   // A request for a change may ask for the document's own words, so then nothing counts as copied.
   // The facts are in the Intake agent's words. The client's own are the document, or for a PDF the passages quoted from it.
-  const wording = note ? [] : document?.text ? [document.text] : quotes;
+  const wording = requests.length ? [] : document?.text ? [document.text] : quotes;
   const answers = answered(job);
   for (const item of answers) sources.push(item.answer ?? "");
   if (document?.text) sources.push(document.text);
-  if (note) sources.push(note);
+  sources.push(...requests);
   sources.push(store.name);
   // The brand and the search endings are put on the page by code, not claimed by the model.
   if (profile) sources.push(profile.brand, profile.search.titleEnding, profile.search.descriptionEnding);
@@ -184,11 +190,18 @@ export function contentRequest(input: ContentInput, signal?: AbortSignal): { req
     `FACTS, recorded from the client's document\n${lines.length ? lines.join("\n") : "(none)"}`,
   ];
   if (answers.length) parts.push(`ANSWERS FROM THE CLIENT. These count as facts.\n${answers.map((item) => `Question: ${item.question}\nAnswer: ${item.answer}`).join("\n")}`);
-  if (note && job.page) parts.push(`THE PAGE AS IT STANDS\n${outline(job.page)}`, `REQUEST FOR A CHANGE\n${note}`);
+  const earlier = requests.filter((request) => request !== note);
+  if (earlier.length) parts.push(`CHANGES THE CLIENT ASKED FOR EARLIER. They are already on the page: keep them. What they say about the product counts as a fact.\n${earlier.map((request) => `- ${request}`).join("\n")}`);
+  if (note && fromCheck && job.page) {
+    parts.push(
+      `THE PAGE AS IT STANDS\n${outline(job.page)}`,
+      `CORRECTIONS TO MAKE\nThe page was compared with the sources above and these problems were found. Correct every one, and leave the rest of the page, the title included, as it is. This list is not a source: every fact still has to come from the facts, the answers or the document.\n${note}`,
+    );
+  } else if (note && job.page) parts.push(`THE PAGE AS IT STANDS\n${outline(job.page)}`, `REQUEST FOR A CHANGE\n${note}`);
   else if (note) parts.push(`REQUEST\n${note}`);
   if (document?.text) parts.push(`THE CLIENT'S DOCUMENT, "${document.filename}"\n<<<DOCUMENT\n${document.text}\nDOCUMENT>>>`);
   else if (document?.file) parts.push(`The client's document, "${document.filename}", is attached.`);
-  parts.push(note && job.page ? "Write the whole page again with the change made." : "Write the page.");
+  parts.push(note && job.page ? fromCheck ? "Write the whole page again with the corrections made." : "Write the whole page again with the change made." : "Write the page.");
 
   return {
     request: { system: profile ? `${CONTENT_INSTRUCTIONS}\n\n${houseRules(profile)}` : CONTENT_INSTRUCTIONS, text: parts.join("\n\n"), files: document?.file ? [document.file] : [], schema: CONTENT_SCHEMA, schemaName: "product_page", maxOutputTokens: MAX_OUTPUT_TOKENS, signal },
@@ -285,7 +298,7 @@ export interface ContentDeps {
 }
 
 /** Opens the client's document again, for what the facts may have missed. A document that cannot be opened is left out: the facts are enough to write from. */
-async function openDocument(deps: ContentDeps, productFile: AssetRecord | null): Promise<ContentInput["document"]> {
+export async function openDocument(deps: Pick<ContentDeps, "files">, productFile: AssetRecord | null): Promise<ContentInput["document"]> {
   if (!productFile) return null;
   try {
     const read = await readProductFile(productFile.filename, await toBuffer(await deps.files.read(productFile.storageKey)));
@@ -296,11 +309,11 @@ async function openDocument(deps: ContentDeps, productFile: AssetRecord | null):
 }
 
 export function createContentAgent(deps: ContentDeps): Agents["content"] {
-  return async ({ job, store, note, productFile }, meter, signal) => {
+  return async ({ job, store, note, fromCheck, requests, productFile }, meter, signal) => {
     const provider = deps.models.resolve(store.ai?.provider);
     if (!provider) throw new AgentError(OUR_SIDE, { permanent: true });
     const document = await openDocument(deps, productFile ?? null);
-    const outcome = await writeWithModel(provider, { job, store, note, document }, meter, signal);
+    const outcome = await writeWithModel(provider, { job, store, note, fromCheck, requests, document }, meter, signal);
     if (outcome instanceof ModelError) throw explain(outcome, provider, deps.logger, job.jobId);
     if (outcome.unsupported.length > 0) {
       deps.logger.warn({ jobId: job.jobId, numbers: outcome.unsupported }, "A page still states numbers its sources do not, after one correction. The client is asked to check them.");

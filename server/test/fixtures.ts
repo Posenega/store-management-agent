@@ -123,12 +123,16 @@ export type Reply = Record<string, unknown> | ModelError | ((request: ModelReque
 /**
  * A stand-in provider. It answers requests to read a file with `replies`, in
  * order, repeating the last one, and requests to write a page with
- * `options.pages` the same way. It keeps every request it was sent.
+ * `options.pages` and to check one with `options.checks` the same way. It keeps every request it was sent.
  */
-export function fakeProvider(id: AiProviderId, replies: Reply[], options: { usage?: ModelUsage; price?: ModelPrice; pages?: Reply[] } = {}) {
+export function fakeProvider(id: AiProviderId, replies: Reply[], options: { usage?: ModelUsage; price?: ModelPrice; pages?: Reply[]; checks?: Reply[] } = {}) {
   const usage = options.usage ?? { inputTokens: 4000, outputTokens: 500 };
   const price = options.price ?? { input: 2, output: 10 };
   const pages = options.pages ?? [pageAnswer()];
+  // A check that finds nothing, unless the test says otherwise.
+  const checks = options.checks ?? [{ findings: [] }];
+  /** Requests to check a page. */
+  const checkRequests: ModelRequest[] = [];
   /** Requests to read a file. */
   const requests: ModelRequest[] = [];
   /** Requests to write a page. */
@@ -139,9 +143,7 @@ export function fakeProvider(id: AiProviderId, replies: Reply[], options: { usag
     model: `${id}-test-model`,
     price,
     async generate(request) {
-      const forPage = request.schemaName === "product_page";
-      const seen = forPage ? pageRequests : requests;
-      const queue = forPage ? pages : replies;
+      const [seen, queue] = request.schemaName === "product_page" ? [pageRequests, pages] : request.schemaName === "page_check" ? [checkRequests, checks] : [requests, replies];
       seen.push(request);
       const next = queue[Math.min(seen.length - 1, queue.length - 1)];
       const reply = typeof next === "function" ? next(request) : next;
@@ -149,5 +151,5 @@ export function fakeProvider(id: AiProviderId, replies: Reply[], options: { usag
       return { json: reply, usage, costUsd: costOf(usage, price) };
     },
   };
-  return { provider, requests, pageRequests, usage, costUsd: costOf(usage, price) };
+  return { provider, requests, pageRequests, checkRequests, usage, costUsd: costOf(usage, price) };
 }

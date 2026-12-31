@@ -341,7 +341,13 @@ export function buildPharmacyJobs(): Job[] {
       },
       createdAt: "2026-12-10T07:30:00Z",
       updatedAt: "2026-12-10T07:52:00Z",
-      extra: { sourcePhotos: [{ file: "first-aid-kit.jpg" }] },
+      extra: {
+        sourcePhotos: [{ file: "first-aid-kit.jpg" }],
+        pageDoubts: [
+          { line: "Feature four: A fourth feature, focused on comfort or ease of use.", problem: "Your file does not say that the kit is comfortable to carry." },
+          { line: "", problem: "Your file says how to store the kit, and the page does not." },
+        ],
+      },
     }),
     makeJob({
       jobId: "job-2003",
