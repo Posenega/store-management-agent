@@ -6,30 +6,8 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/ui/States
 import { sumUsd, useOperatorData } from "../../hooks/useOperatorData";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { AGENTS } from "../../lib/agents";
+import { describeCalls } from "../../lib/costs";
 import { formatDateTime, formatDuration, formatUsd } from "../../lib/format";
-import type { UsageEvent } from "../../types/domain";
-
-/** "Image tool, 4 calls" reads better than the same call listed four times. */
-function paidCalls(events: UsageEvent[]): string {
-  if (events.length === 0) return "None";
-  const byProvider = new Map<string, { calls: number; tokensIn: number; tokensOut: number; counted: boolean }>();
-  for (const event of events) {
-    // A real model call names its model and its tokens. A simulated one has neither.
-    const name = event.model ? `${event.provider} (${event.model})` : event.provider;
-    const sum = byProvider.get(name) ?? { calls: 0, tokensIn: 0, tokensOut: 0, counted: false };
-    sum.calls++;
-    if (event.inputTokens !== undefined && event.outputTokens !== undefined) {
-      sum.tokensIn += event.inputTokens;
-      sum.tokensOut += event.outputTokens;
-      sum.counted = true;
-    }
-    byProvider.set(name, sum);
-  }
-  const number = (value: number) => value.toLocaleString("en-US");
-  return [...byProvider.entries()]
-    .map(([name, sum]) => `${name}, ${sum.calls} ${sum.calls === 1 ? "call" : "calls"}${sum.counted ? `, ${number(sum.tokensIn)} tokens in and ${number(sum.tokensOut)} out` : ""}`)
-    .join("; ");
-}
 
 /** One product's history: each agent's work in order, with how long it took and what it cost. */
 export function RunDetailPage() {
@@ -109,8 +87,8 @@ export function RunDetailPage() {
                       <dd className="text-ink">{formatDuration(run.startedAt, run.finishedAt)}</dd>
                     </div>
                     <div className="flex gap-1.5">
-                      <dt>Paid calls:</dt>
-                      <dd className="text-ink">{paidCalls(mine)}</dd>
+                      <dt>Calls:</dt>
+                      <dd className="text-ink">{describeCalls(mine)}</dd>
                     </div>
                   </dl>
                   {run.error && <p className="rounded-control bg-bad-50 px-3 py-2 text-sm text-bad-700">{run.error}</p>}

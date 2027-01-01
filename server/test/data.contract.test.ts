@@ -259,6 +259,15 @@ describe.each(stores)("data store: $name", ({ open }) => {
     expect(await store.events.listByTenant("tokens")).toEqual([counted, plain]);
   });
 
+  it("keeps the image count of an image call and the mark on a simulated call, and adds neither to a call without them", async () => {
+    const base = { jobId: "j1", tenantId: "images", runId: "r1", agent: "image" } as const;
+    const paid: UsageEvent = { ...base, eventId: "img1", provider: "An image tool", kind: "image", costUsd: 0.2, at: iso(1000), model: "image-model-1", images: 4 };
+    const simulated: UsageEvent = { ...base, eventId: "img2", provider: "Simulated image tool", kind: "image", costUsd: 0.05, at: iso(2000), images: 1, simulated: true };
+    const plain: UsageEvent = { ...base, eventId: "img3", provider: "Claude (Anthropic)", kind: "model", costUsd: 0.01, at: iso(3000) };
+    await store.events.insertMany([paid, simulated, plain]);
+    expect(await store.events.listByTenant("images")).toEqual([paid, simulated, plain]);
+  });
+
   it("keeps each decision a client made", async () => {
     await store.approvals.insert({ id: "a1", jobId: "j1", tenantId: "t1", target: "page", decision: "changes-requested", note: "Shorter.", imageFile: null, by: "owner@example.test", at: iso() });
     await store.approvals.insert({ id: "a2", jobId: "j1", tenantId: "t1", target: "page", decision: "confirmed", note: null, imageFile: null, by: "owner@example.test", at: iso(1000) });

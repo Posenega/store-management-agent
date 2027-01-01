@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/ui/States
 import { useApiInfo } from "../../hooks/useApiInfo";
 import { sumUsd, useOperatorData } from "../../hooks/useOperatorData";
 import { AGENTS } from "../../lib/agents";
+import { splitPaid } from "../../lib/costs";
 import { formatUsd } from "../../lib/format";
 import type { UsageEvent } from "../../types/domain";
 
@@ -46,11 +47,15 @@ export function CostsPage() {
           const storeName = (tenantId: string) => stores.find((store) => store.tenantId === tenantId)?.name ?? tenantId;
           const productName = (jobId: string) => jobs.find((job) => job.jobId === jobId)?.productName ?? jobId;
           const products = jobs.filter((job) => job.costUsd > 0).length;
+          // While some agents are still simulated, their invented prices are told apart from money really paid.
+          const { paid, simulated } = splitPaid(events);
+          const paidTotal = sumUsd(paid.map((event) => event.costUsd));
+          const paidProducts = new Set(paid.map((event) => event.jobId)).size;
 
           return (
             <>
               {info?.agents === "partly" && (
-                <Alert tone="info">Reading a product file is a real, paid call, priced from the tokens it used. The other agents are simulated: their prices are invented and nothing was paid for them.</Alert>
+                <Alert tone="info">A call by a real agent is paid for, and priced from what the call used. The other agents are simulated: their prices are invented and nothing was paid for them.</Alert>
               )}
               {info?.agents === "simulated" && (
                 <Alert tone="info">
@@ -59,17 +64,24 @@ export function CostsPage() {
               )}
 
               <Card className="flex flex-wrap items-end gap-x-10 gap-y-4 p-5 sm:p-6">
-                <div>
-                  <p className="text-sm text-muted">Total spent</p>
-                  <p className="text-3xl font-semibold tabular-nums tracking-tight">{formatUsd(total)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted">Average per product</p>
-                  <p className="text-xl font-semibold tabular-nums">{formatUsd(products ? total / products : 0)}</p>
-                </div>
-                <p className="max-w-[40ch] text-sm text-muted">
-                  Every figure on this page is a sum of the same {events.length} paid calls, so each breakdown adds up to the total.
-                </p>
+                {paid.length > 0 && simulated.length > 0 ? (
+                  <>
+                    <Figure large label="Really paid" value={formatUsd(paidTotal)} />
+                    <Figure label="Paid per product" value={formatUsd(paidTotal / paidProducts)} />
+                    <Figure label="Simulated, not paid" value={formatUsd(sumUsd(simulated.map((event) => event.costUsd)))} />
+                    <p className="max-w-[44ch] text-sm text-muted">
+                      The breakdowns below add up all {events.length} calls, paid and simulated together: {formatUsd(total)}. "By provider" shows which is which.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Figure large label={simulated.length > 0 ? "Total, all simulated" : "Total spent"} value={formatUsd(total)} />
+                    <Figure label="Average per product" value={formatUsd(products ? total / products : 0)} />
+                    <p className="max-w-[40ch] text-sm text-muted">
+                      Every figure on this page is a sum of the same {events.length} {simulated.length > 0 ? "simulated" : "paid"} calls, so each breakdown adds up to the total.
+                    </p>
+                  </>
+                )}
               </Card>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -85,12 +97,22 @@ export function CostsPage() {
   );
 }
 
+function Figure({ label, value, large = false }: { label: string; value: string; large?: boolean }) {
+  return (
+    <div>
+      <p className="text-sm text-muted">{label}</p>
+      <p className={large ? "text-3xl font-semibold tabular-nums tracking-tight" : "text-xl font-semibold tabular-nums"}>{value}</p>
+    </div>
+  );
+}
+
 function Breakdown({ title, rows, total }: { title: string; rows: Row[]; total: number }) {
   return (
     <Card className="flex flex-col gap-3 p-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">{title}</h2>
-        <span className="text-sm tabular-nums text-muted">{formatUsd(sumUsd(rows.map((row) => row.usd)))}</span>
+        {/* Each breakdown covers every call, so it adds up to the page's total. Adding up its rows as shown could be a cent off, because a real call costs a fraction of a cent and each row is rounded. */}
+        <span className="text-sm tabular-nums text-muted">{formatUsd(total)}</span>
       </div>
       <ul className="flex flex-col gap-3">
         {rows.map((row) => (

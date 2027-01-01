@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentRun } from "../../shared/domain";
 import type { Job } from "../../shared/product-schema";
 import { AgentError, type Agents } from "../src/pipeline/agents";
@@ -115,6 +115,60 @@ describe("when an agent fails", () => {
     expect(events.map((event) => [event.agent, event.costUsd])).toEqual([["intake", 0.04]]);
     const [run] = await server.store.runs.listByTenant(tenantId);
     expect(run).toMatchObject({ runId: events[0].runId, status: "failed" });
+  });
+});
+
+describe("a paid call", () => {
+  it("is written to the log with its note, and kept with its image count", async () => {
+    const image: Agents["image"] = async (input, meter) => {
+      // The pictures come from the stand-in, but the call is reported the way a real image tool's would be.
+      const made = await real.image(input, async () => {});
+      await meter({ kind: "image", provider: "An image tool", usd: 0.2, model: "image-model-1", images: made.images.length, note: "One picture was made twice." });
+      return made;
+    };
+    const { tenantId, jobId } = await start({ agents: { image } });
+    const paid = vi.spyOn(server.ctx.logger, "info");
+    const simulated = vi.spyOn(server.ctx.logger, "debug");
+    await server.orchestrator.drain();
+
+    const [event] = (await server.store.events.listByTenant(tenantId)).filter((item) => item.agent === "image");
+    expect(event).toMatchObject({ jobId, kind: "image", provider: "An image tool", model: "image-model-1", images: 4, costUsd: 0.2 });
+    // It is not marked as simulated, and the note is for the log only.
+    expect(event).not.toHaveProperty("simulated");
+    expect(event).not.toHaveProperty("note");
+    expect(paid.mock.calls).toEqual([[{ ...event, note: "One picture was made twice." }, "A paid call was made."]]);
+    // The stand-in agents' calls are counted too, but never logged as paid.
+    expect(simulated.mock.calls.map(([line, message]) => [(line as { agent: string }).agent, message])).toEqual([
+      ["intake", "A simulated call was counted. Nothing was paid."],
+      ["content", "A simulated call was counted. Nothing was paid."],
+      ["qa", "A simulated call was counted. Nothing was paid."],
+    ]);
+  });
+
+  it("is in the log even when it cannot be saved, and the step is tried again", async () => {
+    let calls = 0;
+    const intake: Agents["intake"] = async (input, meter) => {
+      calls++;
+      await meter({ kind: "model", provider: "Claude (Anthropic)", usd: 0.013, model: "claude-test-model", inputTokens: 4000, outputTokens: 500 });
+      return real.intake(input, async () => {});
+    };
+    const { tenantId, read } = await start({ agents: { intake } });
+    const paid = vi.spyOn(server.ctx.logger, "info");
+    vi.spyOn(server.store.events, "insertMany").mockRejectedValueOnce(new Error("The database cannot be reached."));
+    await server.orchestrator.drain();
+
+    // The first call was paid for and could not be saved: the log is the only record of it.
+    expect((await server.store.events.listByTenant(tenantId)).filter((item) => item.agent === "intake")).toEqual([]);
+    expect(paid.mock.calls).toEqual([[expect.objectContaining({ agent: "intake", provider: "Claude (Anthropic)", model: "claude-test-model", inputTokens: 4000, outputTokens: 500, costUsd: 0.013 }), "A paid call was made."]]);
+    expect((await read()).status).toBe("extracting");
+
+    // The second try is paid for again, and this time it is saved.
+    server.clock.advance(16_000);
+    await server.orchestrator.drain();
+    expect(calls).toBe(2);
+    expect((await read()).status).toBe("awaiting-page-confirmation");
+    expect((await server.store.events.listByTenant(tenantId)).filter((item) => item.agent === "intake").map((item) => item.costUsd)).toEqual([0.013]);
+    expect(paid).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -144,6 +144,10 @@ export interface UsageEvent {
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
+  /** For an image call: how many images it made. */
+  images?: number;
+  /** True when a simulated agent made the call: the cost is an invented figure and nothing was paid. */
+  simulated?: boolean;
 }
 
 /** One product as the operator sees it, across every store. */

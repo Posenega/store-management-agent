@@ -19,7 +19,11 @@ export interface Charge {
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
-  /** Something the operator should know about how the call went. Not kept with the usage event. */
+  /** For an image call: how many images it made. */
+  images?: number;
+  /** Set by a simulated agent: the price is invented and nothing was paid. A real agent leaves it out. */
+  simulated?: boolean;
+  /** Something the operator should know about how the call went. Written to the server's log, not kept with the usage event. */
   note?: string;
 }
 

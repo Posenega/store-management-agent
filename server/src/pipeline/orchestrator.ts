@@ -97,8 +97,27 @@ export function createOrchestrator(deps: Deps, overrides: Partial<OrchestratorOp
     const run: AgentRun = { runId: newId("run"), jobId: job.jobId, tenantId: job.tenantId, agent, status: "running", during: job.status, startedAt: iso(), finishedAt: null, attempt: failedBefore + 1, error: null };
     await store.runs.insert(run);
     let calls = 0;
-    const meter: Meter = (charge) =>
-      store.events.insertMany([{ eventId: `${run.runId}-e${++calls}`, jobId: job.jobId, tenantId: job.tenantId, runId: run.runId, agent, provider: charge.provider, kind: charge.kind, costUsd: charge.usd, at: iso(), ...tokens(charge) }]);
+    const meter: Meter = async (charge) => {
+      const event: UsageEvent = {
+        eventId: `${run.runId}-e${++calls}`,
+        jobId: job.jobId,
+        tenantId: job.tenantId,
+        runId: run.runId,
+        agent,
+        provider: charge.provider,
+        kind: charge.kind,
+        costUsd: charge.usd,
+        at: iso(),
+        ...tokens(charge),
+        ...(charge.images !== undefined ? { images: charge.images } : {}),
+        ...(charge.simulated ? { simulated: true } : {}),
+      };
+      // Logged before it is saved, so a call that was paid for is on record even if the database cannot be reached just then.
+      const line = { ...event, ...(charge.note ? { note: charge.note } : {}) };
+      if (charge.simulated) logger.debug(line, "A simulated call was counted. Nothing was paid.");
+      else logger.info(line, "A paid call was made.");
+      await store.events.insertMany([event]);
+    };
     // An agent that never answers must not hold the job for ever: after the time limit the run fails and is tried again.
     const limit = new AbortController();
     let timer: NodeJS.Timeout | undefined;
