@@ -147,6 +147,9 @@ const eventSchema = new Schema(
     model: { type: String },
     inputTokens: { type: Number, min: 0 },
     outputTokens: { type: Number, min: 0 },
+    images: { type: Number, min: 0 },
+    // Absent on a real call, and on events written before simulated calls were marked.
+    simulated: { type: Boolean },
   },
   OPTIONS,
 );

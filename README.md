@@ -400,6 +400,17 @@ written while the rest is still simulated.
 - **Usage and the cap.** Every paid call is a usage event; every cost shown is
   a sum of those. The cap counts products started this calendar month (UTC).
   At the cap a new product is refused; one under way is never cut.
+- **What a usage event holds.** The product, the store, the run and the agent;
+  the provider and what kind of call it was; its cost; for a model call the
+  exact model and the tokens in and out; for an image call how many images it
+  made. A call by a simulated agent is marked `simulated`: its price is
+  invented and nothing was paid, and the Costs screen shows "Really paid"
+  apart from it. Each paid call is also written to the server's log before it
+  is saved, with any note the agent gave about how the call went.
+- **What is not counted.** Calls made from the command line (`check-models`,
+  `read-file`, `write-page`): they belong to no product, and print their own
+  cost. A call that was cut off at the ten-minute limit, if the provider
+  charged for it anyway: the server never learns what it cost.
 - **Two data stores, one set of rules.** `server/test/data.contract.test.ts`
   runs the same tests against the in-memory store and, when `MONGODB_URI` is
   set, against MongoDB.
@@ -505,7 +516,9 @@ confirmations, waiting list, activity, plan and usage, settings.
 
 Operator screens: stores (add a client, renew an invitation, change a plan, set the house rules), live (all stores or one), agents, runs (all stores
 or one), run detail, costs. Every cost figure is a sum of the same usage
-events, so the breakdowns always add up to the total.
+events, so the breakdowns always add up to the total. While some agents are
+still simulated, the Costs screen also shows what was really paid, and what
+was really paid per product, apart from the simulated figures.
 
 Accessibility: every screen passed an automated audit (axe, WCAG 2.1 A and
 AA) at desktop and phone width, with keyboard checks for the skip link, focus

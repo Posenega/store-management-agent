@@ -258,6 +258,10 @@ describe("reading a product file for real", () => {
 
     const [event] = (await events()).filter((item) => item.agent === "intake");
     expect(event).toMatchObject({ kind: "model", provider: "Claude (Anthropic)", model: "claude-test-model", inputTokens: 4000, outputTokens: 500, costUsd: 0.013 });
+    // The calls the real agents made count as money paid. The Image agent is still simulated, and its calls are marked so.
+    const all = await events();
+    expect(all.filter((item) => item.agent === "intake" || item.agent === "content").some((item) => item.simulated)).toBe(false);
+    expect(all.filter((item) => item.agent === "image").map((item) => [item.simulated, item.images])).toEqual([[true, 1], [true, 1], [true, 1], [true, 1]]);
     // The client is never shown what it cost.
     expect(job.costUsd).toBe(0);
     expect(JSON.stringify((await browser.get("/api/activity").expect(200)).body)).not.toContain("0.013");

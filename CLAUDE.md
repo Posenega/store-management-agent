@@ -12,7 +12,8 @@ decision (D001 onward) and handoff (H001 onward). Read both before planning.
   **Ask before merging.**
 - Only the founder approves scope or architecture. When a choice is his, ask;
   when you decide something yourself, record it in `docs/PROJECT_CONTEXT.md`
-  as "Claude's choice, for the founder to confirm". Next ids: D043, H014.
+  as "Claude's choice, for the founder to confirm". Next ids: D045, H016
+  (D043 and H014 are on the A7 branch, pull request 11).
 - Refer to tasks by their tracker codes (A7, P1, ...). Codes never change.
 - Keep replies short and to the point. Elaborate only when asked.
 - Finish each piece fully: types, tests, build, and a browser check for any
@@ -83,7 +84,8 @@ Agreed order for what is left, and why:
    a separate draft for each variant.
 3. **S16** a real Novafield product through the app, images as "use my photos".
 4. **A7** QA agent, tuned on the real pages from step 3.
-5. **A10** usage logging: mostly exists already; check and close.
+5. **A10** usage logging: checked and closed (H015). What is left belongs to
+   A6: the Image agent reports how many images each call made.
 6. **A5, A6** images: needs the founder's choice of Higgsfield or Photoroom.
 7. **P1 to P5** the pilot. The L tasks wait until after the MVP.
 

@@ -173,6 +173,10 @@ describe("operator", () => {
     // Every event belongs to a run that exists.
     const runIds = new Set(runs.map((run) => run.runId));
     expect(events.every((event) => runIds.has(event.runId))).toBe(true);
+    // It is all sample data: every call is marked as simulated, and an image call says it made one image.
+    expect(events.every((event) => event.simulated === true)).toBe(true);
+    expect(events.some((event) => event.kind === "image")).toBe(true);
+    expect(events.every((event) => event.images === (event.kind === "image" ? 1 : undefined))).toBe(true);
     // The rewrite added a second content run for the new job.
     expect(runs.filter((run) => run.jobId === created.jobId && run.agent === "content").length).toBe(2);
   });

@@ -300,6 +300,10 @@ export function createMockApi(options: MockOptions = {}): StoreAgentApi {
         kind: charge.kind,
         costUsd: charge.usd,
         at: finishedAt,
+        // One call makes one image.
+        ...(charge.kind === "image" ? { images: 1 } : {}),
+        // Everything here is sample data: no call was paid for.
+        simulated: true,
       });
     });
     job.costUsd = cents(events.filter((event) => event.jobId === job.jobId).reduce((sum, event) => sum + event.costUsd, 0));

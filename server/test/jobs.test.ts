@@ -335,6 +335,10 @@ describe("cost", () => {
       ["image", "image", "Simulated image tool", 0.05],
       ["qa", "model", "Simulated model", 0.03],
     ]);
+    // No model has a key here, so a simulated agent made every call: each is marked, and none counts as money paid.
+    expect(events.every((event) => event.simulated === true)).toBe(true);
+    // An image call says how many images it made. A model call has no such count.
+    expect(events.map((event) => event.images)).toEqual([undefined, undefined, 1, 1, 1, 1, undefined]);
     const summaries: JobSummary[] = (await operator.get("/api/operator/jobs").expect(200)).body;
     expect(summaries).toEqual([{ jobId: job.jobId, tenantId, storeName: "Store of owner@example.test", productName: "bed rail", status: "awaiting-page-confirmation", costUsd: 0.36, updatedAt: job.updatedAt }]);
     // Every event belongs to a run the operator can see.

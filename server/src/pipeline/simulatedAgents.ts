@@ -1,7 +1,8 @@
 // Stand-ins for the agents, until the real ones are built in Phase 4. They
 // read nothing from the uploaded file and contact no model, image tool, Odoo
 // or website. What they produce is labelled sample text and sample pictures,
-// and their "costs" are invented figures under providers named "Simulated".
+// and their "costs" are invented figures under providers named "Simulated",
+// each marked as simulated so it can be told apart from money really paid.
 
 import { lettersForProduct, nextSku, skuStem } from "../../../shared/sku";
 import { createHash } from "node:crypto";
@@ -14,8 +15,9 @@ import type { Agents, Charge, ImageOutput } from "./agents";
 const MODEL = "Simulated model";
 const IMAGES = "Simulated image tool";
 const PRICE = { intake: 0.04, content: 0.09, altText: 0.01, image: 0.05, qa: 0.03 };
-const model = (usd: number): Charge => ({ kind: "model", provider: MODEL, usd });
-const image = (usd: number): Charge => ({ kind: "image", provider: IMAGES, usd });
+const model = (usd: number): Charge => ({ kind: "model", provider: MODEL, usd, simulated: true });
+/** One call makes one image. */
+const image = (usd: number): Charge => ({ kind: "image", provider: IMAGES, usd, images: 1, simulated: true });
 
 const pause = (ms: number) => (ms > 0 ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
 
